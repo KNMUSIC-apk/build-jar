@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity() {
         serverInput.setSelection(serverInput.text.length)
 
         findViewById<Button>(R.id.save_server_btn).setOnClickListener { saveServer() }
-        pickFileBtn.setOnClickListener { pickFileLauncher.launch(arrayOf("*/*")) }
+        pickFileBtn.setOnClickListener { filePickerLauncher.launch(arrayOf("*/*")) }
         buildBtn.setOnClickListener { startBuild() }
         downloadJarBtn.setOnClickListener { downloadJar() }
         downloadLogBtn.setOnClickListener { downloadLog() }
