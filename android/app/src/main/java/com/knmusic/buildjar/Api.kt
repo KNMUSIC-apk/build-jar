@@ -156,9 +156,12 @@ object BuildJarApi {
         return BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
     }
 
-    private fun extractDetail(body: String): String? = try {
-        JSONObject(body).optString("detail").ifEmpty { null }
-    } catch (e: Exception) {
-        null
+    private fun extractDetail(body: String): String? {
+        val detail = try {
+            JSONObject(body).optString("detail")
+        } catch (e: Exception) {
+            return null
+        }
+        return if (detail.isEmpty()) null else detail
     }
 }
