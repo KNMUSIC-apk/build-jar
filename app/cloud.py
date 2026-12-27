@@ -1,6 +1,6 @@
 """Chế độ cloud: đẩy source lên GitHub, build bằng GitHub Actions, tải JAR về.
 
-Máy chủ build-jar ở chế độ này KHÔNG cần JDK/Maven/Gradle — nó chỉ làm 3 việc nhẹ:
+Máy chủ build-jar KHÔNG cần JDK/Maven/Gradle — nó chỉ làm 3 việc nhẹ:
 1. Đẩy source của project lên nhánh tạm `builds/<job-id>` trong repo cấu hình
    (GitHub Trees API, dựa trên tree của nhánh gốc — nhánh gốc chứa sẵn
    workflow .github/workflows/build-plugin.yml và scripts/cloud_build.py).
@@ -261,8 +261,8 @@ async def build_on_github(
     repo = (settings.github_repo or "").strip()
     if not token or not repo:
         raise RuntimeError(
-            "Chế độ cloud (BUILD_MODE=github) cần cấu hình GITHUB_TOKEN và "
-            "GITHUB_REPO (owner/repo) trên máy chủ. Xem mục 'Chế độ cloud' trong README."
+            "Build trên GitHub Actions cần cấu hình GITHUB_TOKEN và "
+            "GITHUB_REPO (owner/repo) trên máy chủ. Xem mục 'Cài đặt' trong README."
         )
 
     branch = f"builds/{job.id}"

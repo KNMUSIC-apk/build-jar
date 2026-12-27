@@ -22,7 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Chọn ZIP source plugin Minecraft → máy chủ tự giải nén, nhận diện Maven/Gradle, compile bằng JDK thật và trả JAR."
+            android:text="Chọn ZIP source plugin Minecraft → máy chủ đẩy source lên GitHub, GitHub Actions compile bằng JDK 17 thật và trả JAR."
             android:textSize="14sp" />
 
         <!-- Địa chỉ máy chủ -->
@@ -30,7 +30,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:text="Địa chỉ máy chủ build-jar"
+            android:text="Địa chỉ máy chủ cloud (https://...)"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -45,7 +45,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:hint="http://192.168.1.10:8000"
+                android:hint="https://may-chu-cua-ban.example"
                 android:inputType="textUri"
                 android:maxLines="1" />
 

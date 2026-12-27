@@ -130,7 +130,6 @@ def make_job(tmp_path: Path) -> Job:
 
 def make_settings() -> Settings:
     return Settings(
-        build_mode="github",
         github_token="test-token",
         github_repo="o/r",
         github_poll_interval_seconds=0,
@@ -196,7 +195,7 @@ def test_cloud_build_auth_error(tmp_path):
 
 def test_cloud_mode_without_token_clear_error(tmp_path):
     job = make_job(tmp_path)
-    settings = Settings(build_mode="github", github_token="", github_repo="")
+    settings = Settings(github_token="", github_repo="")
     with pytest.raises(RuntimeError, match="GITHUB_TOKEN"):
         asyncio.run(cloud.build_on_github(job, settings))
 
@@ -287,7 +286,6 @@ def test_api_cloud_mode_without_token_fails_clearly(monkeypatch):
     from app.main import app
     from fastapi.testclient import TestClient
 
-    monkeypatch.setattr(config_module.settings, "build_mode", "github")
     monkeypatch.setattr(config_module.settings, "github_token", "")
     monkeypatch.setattr(config_module.settings, "github_repo", "")
 

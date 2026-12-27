@@ -6,10 +6,11 @@ Minecraft (Bukkit/Spigot/Paper) do AI tạo trước đó. Ứng dụng tự đ�
 1. Kiểm tra và giải nén ZIP an toàn (chống Zip Slip, symlink nguy hiểm).
 2. Tìm thư mục gốc của project (ở root ZIP hoặc trong một thư mục con).
 3. Nhận diện **Maven** (`pom.xml`) hoặc **Gradle** (`build.gradle` / `build.gradle.kts`).
-4. Cài dependencies và compile bằng **JDK thật** (mặc định 17) qua `./mvnw` /
-   `./gradlew` nếu có, hoặc Maven/Gradle cài sẵn trong môi trường.
-5. Tìm và **kiểm tra kỹ file JAR đầu ra**: tồn tại, > 0 byte, mở được như ZIP/JAR,
-   chứa class đã compile và `plugin.yml` / `paper-plugin.yml` ở root JAR.
+4. Đẩy source lên GitHub và **build bằng GitHub Actions** (JDK 17 thật trong runner).
+   Trong runner có thể bật **AI tự sửa lỗi** (xem bên dưới).
+5. Tải artifact JAR từ GitHub Actions về và **kiểm tra kỹ file JAR đầu ra**: tồn tại,
+   > 0 byte, mở được như ZIP/JAR, chứa class đã compile và `plugin.yml` /
+   `paper-plugin.yml` ở root JAR.
 6. Hiển thị log build trực tiếp (SSE) và nút **Tải file JAR** / **Tải log**.
 
 > **Tuyệt đối:** ứng dụng không đổi tên ZIP thành JAR, không tạo JAR rỗng và
@@ -17,76 +18,59 @@ Minecraft (Bukkit/Spigot/Paper) do AI tạo trước đó. Ứng dụng tự đ�
 > Java/dependency, không có JAR hợp lệ...) đều báo lỗi rõ ràng bằng tiếng Việt
 > kèm log đầy đủ.
 
-## Chạy bằng Docker (khuyến nghị)
+## Cách hoạt động
 
-Cần Docker + Docker Compose. Image đã gồm sẵn JDK 17, Maven 3.9, Gradle 8,
-chạy bằng user không phải root (`builder`).
+Máy chủ (FastAPI) **không cần JDK/Maven/Gradle**. Nó chỉ làm 3 việc nhẹ:
 
-```bash
-docker compose up --build
-```
+1. Đẩy source của project lên nhánh tạm `builds/<job-id>` trong repo GitHub đã
+   cấu hình (GitHub Trees API, dựa trên tree của nhánh gốc — nhánh gốc chứa sẵn
+   workflow `.github/workflows/build-plugin.yml` và `scripts/cloud_build.py`).
+2. Chờ workflow run trên GitHub Actions hoàn tất, lấy log của run.
+3. Tải artifact JAR về, kiểm tra bằng bộ kiểm tra JAR sẵn có, rồi xoá nhánh tạm.
 
-Mở trình duyệt tại <http://localhost:8000>, kéo-thả file ZIP vào trang.
+## Cài đặt
 
-Dừng ứng dụng:
+1. File `.github/workflows/build-plugin.yml` phải nằm trên nhánh mặc định
+   (`main`) của repo đích để các nhánh `builds/*` kế thừa được nó.
+2. Tạo **fine-grained PAT** cho repo đích (khuyến nghị **repo private** vì source
+   sẽ nằm trên GitHub) với quyền tối thiểu: **Contents: Read and write**,
+   **Actions: Read and write**. Token chỉ đặt ở biến môi trường `GITHUB_TOKEN`
+   của server — không bao giờ nằm trong APK hay bản web.
+3. Tạo file `.env` từ `.env.example` rồi điền `GITHUB_TOKEN` và `GITHUB_REPO`
+   (dạng `owner/repo`).
+4. Chạy server bằng Docker (khuyến nghị, image nhẹ không JDK):
 
-```bash
-docker compose down        # thêm -v nếu muốn xoá luôn volume dữ liệu
-```
+   ```bash
+   docker compose up --build
+   ```
 
-Chạy không dùng compose:
+   Hoặc chạy trực tiếp (chỉ cần Python 3.11+):
 
-```bash
-docker build -t build-jar .
-docker run --rm -p 8000:8000 -v build-work:/data/work build-jar
-```
+   ```bash
+   python3 -m venv .venv
+   . .venv/bin/activate          # Windows: .venv\Scripts\activate
+   pip install -r requirements.txt
+   uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
 
-## Chạy local không Docker
+   Server chạy ở cổng 8000. Mở giao diện web bằng địa chỉ công khai của server
+   (ví dụ domain `https://...` khi triển khai trên VPS, hoặc địa chỉ IP/host của
+   server trong mạng của bạn), rồi kéo-thả file ZIP vào trang.
 
-Yêu cầu: Python 3.11+, **JDK 17**, Maven và/hoặc Gradle trong `PATH`
-(nếu ZIP có `./mvnw` / `./gradlew` thì wrapper sẽ tự tải Maven/Gradle tương ứng).
+Dừng ứng dụng: `docker compose down` (thêm `-v` nếu muốn xoá luôn volume dữ liệu).
 
-```bash
-python3 -m venv .venv
-. .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
+## AI tự sửa lỗi trong runner (tuỳ chọn)
 
-Mở <http://localhost:8000>.
-
-## Chế độ cloud: build trên GitHub Actions (+ AI tự sửa lỗi)
-
-Đặt `BUILD_MODE=github` thì máy chủ **không cần JDK/Maven/Gradle** — nó chỉ nhận
-ZIP, đẩy source lên một nhánh tạm `builds/<job-id>` trên GitHub, chờ
-[GitHub Actions](.github/workflows/build-plugin.yml) build bằng JDK 17 thật,
-rồi tải JAR về trả cho người dùng. Nhánh tạm được xoá sau khi xong.
-
-Luồng AI tự sửa lỗi diễn ra ngay trong runner: build fail → `scripts/cloud_build.py`
+Luồng AI diễn ra ngay trong runner: build fail → `scripts/cloud_build.py`
 gửi log lỗi + source cho LLM (chuẩn OpenAI-compatible) → AI trả patch JSON →
 áp dụng patch an toàn → build lại, tối đa `AI_MAX_ATTEMPTS` lần.
 
-Cách bật:
+Vào **Settings → Secrets and variables → Actions** của repo build, thêm Secret
+`AI_API_KEY`. Tuỳ chỉnh qua Variables: `AI_BASE_URL` (mặc định
+`https://api.openai.com/v1` — đổi sang OpenRouter/DeepSeek…), `AI_MODEL`
+(mặc định `gpt-4o-mini`), `AI_MAX_ATTEMPTS` (mặc định `2`).
 
-1. **Merge branch này vào `main`** — workflow `build-plugin.yml` phải có trên
-   nhánh mặc định để các nhánh `builds/*` kế thừa được nó.
-2. Tạo **fine-grained PAT** cho repo build (khuyến nghị **repo private** vì source
-   sẽ nằm trên GitHub) với quyền tối thiểu: **Contents: Read and write**,
-   **Actions: Read and write**.
-3. Chạy server ở chế độ cloud — bản nhẹ không JDK:
-
-   ```bash
-   cp .env.example .env   # điền GITHUB_TOKEN, GITHUB_REPO=owner/repo
-   docker compose -f docker-compose.yml -f docker-compose.cloud.yml up --build
-   ```
-
-   Hoặc chạy trực tiếp: `BUILD_MODE=github GITHUB_TOKEN=... GITHUB_REPO=owner/repo uvicorn app.main:app --port 8000`
-4. (Tuỳ chọn) Bật AI sửa lỗi: vào **Settings → Secrets and variables → Actions**
-   của repo build, thêm Secret `AI_API_KEY`. Tuỳ chỉnh qua Variables:
-   `AI_BASE_URL` (mặc định `https://api.openai.com/v1` — đổi sang OpenRouter/DeepSeek…),
-   `AI_MODEL` (mặc định `gpt-4o-mini`), `AI_MAX_ATTEMPTS` (mặc định `2`).
-
-Biến môi trường liên quan: `BUILD_MODE`, `GITHUB_TOKEN`, `GITHUB_REPO`,
+Biến môi trường liên quan: `GITHUB_TOKEN`, `GITHUB_REPO`,
 `GITHUB_BASE_REF` (mặc định `main`), `GITHUB_POLL_INTERVAL_SECONDS`,
 `GITHUB_TIMEOUT_SECONDS`, `GITHUB_DELETE_BRANCH`.
 
@@ -98,18 +82,19 @@ Biến môi trường liên quan: `BUILD_MODE`, `GITHUB_TOKEN`, `GITHUB_REPO`,
 
 ## App Android (APK)
 
-Thư mục [`android/`](android/README.md) chứa app Android (Kotlin) bọc giao diện
-web trong WebView — vẫn chọn/kéo-thả ZIP, xem log trực tiếp và tải JAR về máy
-(server build vẫn là bản web ở trên).
+Thư mục [`android/`](android/README.md) chứa app Android (Kotlin thuần, không
+WebView) gọi API của máy chủ build-jar — chọn ZIP, upload, theo dõi log trực
+tiếp và tải JAR về máy. Việc build do GitHub Actions đảm nhiệm.
 
 - **Lấy APK có sẵn:** tab **Actions** trên GitHub → workflow **Build Android APK**
   → tải artifact `build-jar-app-debug-apk` → cài `app-debug.apk`.
 - **Build thủ công:** mở thư mục `android/` bằng Android Studio, hoặc
   `gradle :app:assembleDebug` (JDK 17 + Android SDK 34). Chi tiết trong
   [`android/README.md`](android/README.md).
-- Sau khi cài, nhập địa chỉ server vào trường **Địa chỉ máy chủ** ngay đầu
-  màn hình chính và bấm **Lưu** (app tự kiểm tra kết nối); ví dụ
-  `http://192.168.1.10:8000` trong LAN, hoặc domain `https://...` của bạn.
+- Sau khi cài, nhập **địa chỉ máy chủ cloud** (domain `https://...` của server
+  đã cấu hình `GITHUB_TOKEN`) vào trường **Địa chỉ máy chủ** ngay đầu màn hình
+  chính và bấm **Lưu** (app tự kiểm tra kết nối). Có thể đặt sẵn địa chỉ này
+  khi build APK bằng biến `CLOUD_SERVER_URL`.
 
 ## Tạo plugin mẫu để kiểm thử
 
@@ -119,8 +104,8 @@ python3 scripts/make_sample_plugin.py --type gradle          # Gradle -> dist/sa
 python3 scripts/make_sample_plugin.py --in-subfolder         # project nằm trong 1 thư mục con
 ```
 
-Kéo-thả file ZIP vừa tạo vào giao diện. *Lưu ý:* bước build cần **mạng** để
-tải Paper API từ Maven Central/repo Paper — chạy bằng Docker là đủ điều kiện.
+Kéo-thả file ZIP vừa tạo vào giao diện. Bước build chạy trên GitHub Actions nên
+repo đích phải là repo private nếu source là mã riêng.
 
 ## Định dạng ZIP đầu vào
 
@@ -152,29 +137,16 @@ Xem `.env.example`. Các biến chính:
 | `MAX_UPLOAD_BYTES` | `104857600` (100 MB) | Giới hạn dung lượng file ZIP tải lên |
 | `MAX_UNCOMPRESSED_BYTES` | `1073741824` (1 GB) | Giới hạn dung lượng sau giải nén |
 | `MAX_FILE_COUNT` | `20000` | Giới hạn số file trong ZIP |
-| `BUILD_TIMEOUT_SECONDS` | `600` (10 phút) | Timeout cho mỗi lần build |
 | `JOB_TTL_SECONDS` | `3600` | Giữ job/kết quả 1 giờ rồi tự dọn thư mục tạm |
 | `MAX_CONCURRENT_BUILDS` | `2` | Số job build chạy đồng thời tối đa |
-| `JAVA_HOME` | JDK trong image (17) | Đổi JDK dùng để build |
-| `MAVEN_BIN` / `GRADLE_BIN` | `mvn` / `gradle` | Lệnh Maven/Gradle hệ thống (fallback khi không có wrapper) |
-| `BUILD_MEMORY_LIMIT_MB` | `0` (tắt) | Giới hạn RAM tiến trình build (khuyến nghị dùng limit ở tầng container) |
-| `BUILD_CPU_TIME_LIMIT_SEC` | `0` (tắt) | Giới hạn CPU-time tiến trình build |
 | `ENABLE_RATE_LIMIT` | `false` | Bật rate-limit đơn giản cho endpoint upload |
 | `RATE_LIMIT_PER_MINUTE` | `10` | Số request upload tối đa/phút/IP khi bật rate-limit |
-| `BUILD_MODE` | `local` | `local` = build bằng JDK trên máy; `github` = build trên GitHub Actions |
-| `GITHUB_TOKEN` | *(trống)* | Token GitHub (Contents + Actions) cho chế độ cloud — đặt ở server, không nhúng APK |
-| `GITHUB_REPO` | *(trống)* | Repo đích dạng `owner/repo` cho chế độ cloud |
+| `GITHUB_TOKEN` | *(trống)* | Token GitHub (Contents + Actions) — đặt ở server, không nhúng APK |
+| `GITHUB_REPO` | *(trống)* | Repo đích dạng `owner/repo` |
 | `GITHUB_BASE_REF` | `main` | Nhánh gốc chứa workflow build cloud |
+| `GITHUB_POLL_INTERVAL_SECONDS` | `15` | Chu kỳ kiểm tra trạng thái workflow run |
 | `GITHUB_TIMEOUT_SECONDS` | `1800` | Thời gian tối đa chờ một lần build trên GitHub Actions |
-
-### JDK
-
-Mặc định dùng **JDK 17** (image `eclipse-temurin:17`). Để dùng JDK khác
-(ví dụ 21), đặt `JAVA_HOME` trỏ tới thư mục cài JDK tương ứng và đảm bảo
-`java`/`javac` của nó có trong `PATH` của tiến trình build; với Docker, sửa
-`FROM` trong `Dockerfile` (và tag của image Maven/Gradle đi kèm). Lưu ý một số
-plugin cũ cần JDK 8 — khi đó cần cài thêm JDK 8 vào image và đặt `JAVA_HOME`
-tương ứng cho các job đó.
+| `GITHUB_DELETE_BRANCH` | `true` | Xoá nhánh tạm `builds/<job>` sau khi build xong |
 
 ## API
 
@@ -193,23 +165,16 @@ Các trạng thái (tiếng Việt hiển thị trên UI): `Đang chờ` → `Đ
 
 ## Bảo mật & cảnh báo triển khai
 
-- **Maven/Gradle build script có thể thực thi code tùy ý** (plugin, lifecycle,
-  script trong `pom.xml`/`build.gradle` của người tải lên). Đây là tính năng
-  cốt lõi của ứng dụng, nhưng cũng có nghĩa là **không mở public trực tiếp**
-  nếu chưa có sandbox.
-- Khi triển khai public, hãy chạy build trong **container sandbox riêng biệt**
-  (container hiện tại đã chạy bằng user `builder` không phải root), giới hạn
-  CPU/RAM bằng Docker/Kubernetes limit, có thể chặn mạng ra ngoài (chỉ cho phép
-  Maven Central/Gradle Plugin Portal nếu cần), **không bao giờ** mount Docker
-  socket (`/var/run/docker.sock`) hay thư mục nhạy cảm của máy chủ vào container.
+- Source plugin được đẩy lên GitHub và build trong runner của GitHub Actions
+  (cách ly sẵn với máy chủ). Dùng **repo private** và cân nhắc tính riêng tư
+  của source khi bật AI-fix.
+- Token GitHub và AI key chỉ đặt ở server / GitHub Secrets, không hard-code
+  trong code, image, APK hay bản web.
 - Đặt **xác thực (authentication) và rate-limit** ở reverse proxy phía trước
-  (ví dụ Nginx/Traefik/Caddy) nếu mở cho nhiều người dùng, và đặt `MAX_UPLOAD_BYTES`,
-  `BUILD_TIMEOUT_SECONDS`, `MAX_CONCURRENT_BUILDS` ở mức hợp lý.
+  (ví dụ Nginx/Traefik/Caddy) khi mở cho nhiều người dùng.
 - Ứng dụng đã tự bảo vệ ở tầng của nó: giải nén chống Zip Slip/path traversal
-  và symlink thoát ra ngoài, giới hạn dung lượng/số file, build bằng danh sách
-  argument (không nối dữ liệu người dùng vào shell), timeout + huỷ toàn bộ
-  process tree khi quá hạn, chuẩn hoá tên file lưu trữ.
-- Không hard-code secret/token nào trong code hay image; cấu hình qua biến môi trường.
+  và symlink thoát ra ngoài, giới hạn dung lượng/số file, kiểm tra JAR đầu ra
+  (có class đã compile + `plugin.yml`), chuẩn hoá tên file lưu trữ.
 
 ## Giới hạn hiện tại
 
@@ -222,19 +187,14 @@ Các trạng thái (tiếng Việt hiển thị trên UI): `Đang chờ` → `Đ
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt pytest httpx
+pip install -r requirements.txt pytest pyyaml
 python3 -m pytest tests/ -q
 ```
 
-Bộ test bao phủ: giải nén an toàn & Zip Slip/symlink (tiêu chí 6), giới hạn
-dung lượng/số file, nhận diện project Maven/Gradle ở root/thư mục con và lỗi
-khi thiếu build file (tiêu chí 5), chọn & kiểm tra artifact JAR (loại trừ
-`sources`/`javadoc`/`tests`/`original`, kiểm tra `plugin.yml` + class — tiêu
-chí 4), và API (upload, trạng thái, tải log/JAR, SSE).
-
-Build thật với JDK (tiêu chí 1–3, 7) cần môi trường có Maven/Gradle/JDK:
-cách nhanh nhất là `docker compose up --build`, rồi upload ZIP từ
-`scripts/make_sample_plugin.py` (bản Maven, bản Gradle, và bản có thư mục con).
+Bộ test bao phủ: giải nén an toàn & Zip Slip/symlink, giới hạn dung lượng/số
+file, nhận diện project Maven/Gradle, chọn & kiểm tra artifact JAR, API
+(upload, trạng thái, tải log/JAR, SSE), và luồng GitHub Actions cloud (mock
+GitHub API, patch AI an toàn, workflow YAML).
 
 ## Cấu trúc thư mục
 
@@ -246,25 +206,28 @@ app/
   jobs.py       Quản lý job, dọn dẹp thư mục tạm theo TTL
   security.py   Chuẩn hoá tên file, giải nén an toàn (chống Zip Slip/symlink)
   project.py    Nhận diện project Maven/Gradle và project root
-  build.py      Chạy lệnh build (subprocess, stream log, timeout, kill process tree)
-  pipeline.py   Orchestration: giải nén -> nhận diện -> build -> kiểm tra JAR
+  cloud.py      Đẩy source lên GitHub, chờ Actions, tải JAR về (cloud)
+  pipeline.py   Orchestration: giải nén -> nhận diện -> build cloud -> kiểm tra JAR
   artifact.py   Tìm & xác minh JAR đầu ra
 static/         Giao diện HTML/CSS/JS thuần (kéo-thả, stepper, log trực tiếp)
-scripts/        make_sample_plugin.py — sinh ZIP plugin mẫu để kiểm thử
-tests/          pytest cho security/project/artifact/API
-android/        App Android (Kotlin/WebView) — xem android/README.md
-.github/workflows/build-apk.yml   CI build APK khi push vào android/
+scripts/        cloud_build.py (chạy trong GitHub Actions) + make_sample_plugin.py
+tests/          pytest cho security/project/artifact/API/cloud
+android/        App Android (Kotlin native) — xem android/README.md
+.github/workflows/build-plugin.yml   Build plugin JAR trên GitHub Actions
+.github/workflows/build-apk.yml      CI build APK khi push vào android/
 Dockerfile, docker-compose.yml, .env.example, requirements.txt
 ```
 
 ## Khắc phục sự cố thường gặp
 
-- *"Không tìm thấy lệnh build: mvn"* — đang chạy local mà chưa cài Maven
-  (và ZIP không có `mvnw`). Cài Maven/JDK 17 hoặc chạy bằng Docker.
+- Job báo lỗi cần `GITHUB_TOKEN`/`GITHUB_REPO` — điền hai biến này vào `.env`
+  của server (xem `.env.example`) rồi khởi động lại server.
 - Job báo thất bại ngay với lỗi "Không tìm thấy file build" — ZIP thiếu
   `pom.xml`/`build.gradle(kts)`, hoặc build file nằm sâu hơn một cấp thư mục con.
 - JAR bị từ chối vì "thiếu plugin.yml/paper-plugin.yml ở root" — kiểm tra
   `src/main/resources/plugin.yml` có tồn tại và build đóng gói nó vào JAR không
   (với Gradle Paper plugin, metadata thường ở root JAR sau khi build).
-- Timeout build: tăng `BUILD_TIMEOUT_SECONDS` cho project lớn; đảm bảo máy
-  build có mạng để tải dependency lần đầu.
+- Timeout cloud: tăng `GITHUB_TIMEOUT_SECONDS` cho project lớn.
+- Workflow không tự chạy cho nhánh `builds/*`: kiểm tra
+  `.github/workflows/build-plugin.yml` đã có trên nhánh `GITHUB_BASE_REF` (mặc
+  định `main`) chưa.

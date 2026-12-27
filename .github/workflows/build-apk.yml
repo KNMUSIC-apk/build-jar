@@ -94,16 +94,17 @@ jobs:
           body: |
             ## App Android Build JAR (Kotlin + WebView)
 
-            Bọc giao diện web của build-jar: chọn file ZIP plugin Minecraft,
-            xem log build trực tiếp và tải JAR về máy — việc build nặng do
-            máy chủ (FastAPI + JDK 17) đảm nhiệm.
+            App Android native gọi máy chủ build-jar: chọn file ZIP plugin
+            Minecraft, xem log build trực tiếp và tải JAR về máy — việc build
+            chạy trên GitHub Actions (cloud).
 
             ### Cài đặt
             1. Tải file `app-debug.apk` đính kèm bên dưới.
             2. Mở file và cài đặt (cho phép "cài từ nguồn không rõ" nếu máy hỏi —
                đây là bản ký bằng debug key, không phát hành lên CH Play).
-            3. Chạy máy chủ build-jar (`docker compose up --build`, port 8000).
-            4. Mở app → menu ⋮ → **Đổi địa chỉ máy chủ** → nhập địa chỉ máy chủ
-               (ví dụ `http://192.168.1.10:8000` trong LAN, hoặc domain `https://...`).
-               Địa chỉ mặc định `http://10.0.2.2:8000` chỉ dùng cho máy ảo Android Studio.
+            3. Chạy máy chủ build-jar đã cấu hình `GITHUB_TOKEN` + `GITHUB_REPO`
+               (xem README) trên một VPS/domain có HTTPS.
+            4. Mở app → nhập **Địa chỉ máy chủ** (domain `https://...` của máy chủ
+               cloud) → bấm **Lưu**. Có thể đặt sẵn địa chỉ khi build bằng biến
+               `CLOUD_SERVER_URL`.
           files: apk/app-debug.apk

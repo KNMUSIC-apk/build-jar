@@ -1,7 +1,7 @@
 name: Build Plugin JAR (cloud)
 
 # Build JAR plugin Minecraft trên GitHub Actions thay cho máy host.
-# Kích hoạt bởi máy chủ build-jar (BUILD_MODE=github): server đẩy source lên
+# Kích hoạt bởi máy chủ build-jar: server đẩy source lên
 # nhánh builds/<job-id> (dựa trên tree của GITHUB_BASE_REF) → push event chạy
 # workflow này → script scripts/cloud_build.py build bằng JDK 17 thật và,
 # nếu cấu hình secret AI_API_KEY, tự lặp sửa lỗi bằng AI trước khi bỏ cuộc.

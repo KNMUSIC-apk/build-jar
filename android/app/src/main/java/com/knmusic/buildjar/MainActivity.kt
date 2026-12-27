@@ -139,9 +139,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkConnection() {
+        val url = serverUrl
+        if (url.isBlank()) {
+            connStatusText.text =
+                "Chưa có địa chỉ máy chủ cloud — nhập địa chỉ server (đã cấu hình " +
+                    "GITHUB_TOKEN, ví dụ https://may-chu-cua-ban.example) rồi bấm Lưu."
+            connStatusText.setTextColor(COLOR_GRAY)
+            return
+        }
         connStatusText.text = "Đang kiểm tra kết nối…"
         connStatusText.setTextColor(COLOR_GRAY)
-        val url = serverUrl
         try {
             io.execute {
                 val ok = BuildJarApi.checkHealth(url)
@@ -153,8 +160,8 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         connStatusText.text =
                             "❌ Không kết nối được tới $url — hãy chắc chắn máy chủ " +
-                                "đang chạy (docker compose up) và điện thoại truy cập " +
-                                "được địa chỉ này, rồi bấm Lưu để thử lại."
+                                "cloud đang chạy và điện thoại truy cập được địa chỉ " +
+                                "này, rồi bấm Lưu để thử lại."
                         connStatusText.setTextColor(COLOR_RED)
                     }
                 }
@@ -561,9 +568,10 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_STATE_NAME = "state_selected_name"
         private const val KEY_STATE_SIZE = "state_selected_size"
 
-        // Mặc định cho máy ảo Android Studio (10.0.2.2 = host của emulator).
-        // Trên điện thoại thật: sửa trường "Địa chỉ máy chủ" ngay trên màn hình chính.
-        private const val DEFAULT_SERVER_URL = "http://10.0.2.2:8000"
+        // Địa chỉ máy chủ cloud, đặt khi build APK bằng biến CLOUD_SERVER_URL
+        // (ví dụ https://may-chu-cua-ban.example). Trống thì người dùng nhập
+        // vào trường "Địa chỉ máy chủ" ngay trên màn hình chính.
+        private const val DEFAULT_SERVER_URL = BuildConfig.CLOUD_SERVER_URL
 
         private const val POLL_INTERVAL_MS = 1500L
         private const val POLL_RETRY_MS = 3000L

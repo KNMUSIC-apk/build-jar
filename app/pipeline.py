@@ -1,4 +1,4 @@
-"""Orchestration: giải nén -> nhận diện -> build -> kiểm tra JAR."""
+"""Orchestration: giải nén -> nhận diện -> build trên GitHub Actions -> kiểm tra JAR."""
 from __future__ import annotations
 
 import asyncio
@@ -6,23 +6,11 @@ import os
 import time
 from typing import TYPE_CHECKING
 
-from app import artifact, build, cloud, project, security
+from app import cloud, project, security
 from app.config import Settings
 
 if TYPE_CHECKING:
     from app.models import Job
-
-
-def build_command(info, settings: Settings):
-    """Trả về (cmd, tool_label) ưu tiên wrapper nếu có."""
-    if info.build_type == "maven":
-        if info.has_wrapper and os.path.isfile(os.path.join(info.root, "mvnw")):
-            return ["./mvnw", "-B", "-ntp", "clean", "package"], "Maven Wrapper"
-        return [settings.maven_bin, "-B", "-ntp", "clean", "package"], "Maven (hệ thống)"
-    # gradle
-    if info.has_wrapper and os.path.isfile(os.path.join(info.root, "gradlew")):
-        return ["./gradlew", "--no-daemon", "build"], "Gradle Wrapper"
-    return [settings.gradle_bin, "--no-daemon", "build"], "Gradle (hệ thống)"
 
 
 async def run_pipeline(
@@ -30,7 +18,7 @@ async def run_pipeline(
     settings: Settings,
     semaphore: asyncio.Semaphore,
 ) -> None:
-    """Chạy toàn bộ quy trình build cho một job."""
+    """Chạy toàn bộ quy trình build cloud cho một job."""
     try:
         await job.set_status("queued")
         async with semaphore:
@@ -58,47 +46,15 @@ async def run_pipeline(
                 f"Nhận diện project: {info.build_type}{wrapper} tại '{rel}'."
             )
 
-            # --- Build ---
+            # --- Build trên GitHub Actions (cloud) ---
+            # Máy chủ không cần JDK — GitHub Actions build bằng JDK thật
+            # (kèm AI tự sửa lỗi trong runner nếu cấu hình secret).
             await job.set_status("building")
-            if settings.build_mode == "github":
-                # Cloud mode: không cần JDK ở máy này — GitHub Actions build hộ
-                # (kèm AI tự sửa lỗi trong runner nếu cấu hình secret).
-                jar_path, jar_name, jar_size = await cloud.build_on_github(
-                    job, settings
-                )
-                await job.set_status("verifying")
-                job.jar_path = jar_path
-                job.jar_name = jar_name
-                job.jar_size = jar_size
-            else:
-                cmd, tool = build_command(info, settings)
-                await job.add_log(f"Bắt đầu build bằng {tool}: {' '.join(cmd)}")
-                try:
-                    rc = await build.run_build_command(
-                        job, cmd, info.root, settings, settings.build_timeout_seconds
-                    )
-                except TimeoutError as e:
-                    raise RuntimeError(str(e))
-                if rc != 0:
-                    raise RuntimeError(
-                        f"Build thất bại (mã thoát {rc}). Xem log bên dưới để biết "
-                        f"nguyên nhân (thường do lỗi Java/dependency)."
-                    )
-                await job.add_log(f"Build hoàn tất (mã thoát {rc}).")
-
-                # --- Kiểm tra JAR ---
-                await job.set_status("verifying")
-                jars = await asyncio.to_thread(
-                    artifact.find_jars, info.root, info.build_type
-                )
-                await job.add_log(
-                    f"Tìm thấy {len(jars)} file JAR sau khi loại trừ "
-                    f"sources/javadoc/tests/original."
-                )
-                chosen = await asyncio.to_thread(artifact.select_artifact, jars)
-                job.jar_path = chosen.path
-                job.jar_name = chosen.name
-                job.jar_size = chosen.size
+            jar_path, jar_name, jar_size = await cloud.build_on_github(job, settings)
+            await job.set_status("verifying")
+            job.jar_path = jar_path
+            job.jar_name = jar_name
+            job.jar_size = jar_size
 
             job.finished_at = time.time()
             job.build_duration = job.finished_at - job.started_at

@@ -66,7 +66,7 @@ async def health():
     return {
         "status": "ok",
         "max_upload_bytes": settings.max_upload_bytes,
-        "build_timeout_seconds": settings.build_timeout_seconds,
+        "build_backend": "github-actions",
     }
 
 

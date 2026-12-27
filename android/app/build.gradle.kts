@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Địa chỉ máy chủ cloud mặc định (đã cấu hình GITHUB_TOKEN trên server).
+// Đặt khi build: CLOUD_SERVER_URL=https://may-chu-cua-ban.example gradle :app:assembleDebug
+val cloudServerUrl: String =
+    (project.findProperty("CLOUD_SERVER_URL") as String?)
+        ?: System.getenv("CLOUD_SERVER_URL")
+        ?: ""
+
 android {
     namespace = "com.knmusic.buildjar"
     compileSdk = 34
@@ -11,8 +18,13 @@ android {
         applicationId = "com.knmusic.buildjar"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.1.0"
+        buildConfigField("String", "CLOUD_SERVER_URL", "\"$cloudServerUrl\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
