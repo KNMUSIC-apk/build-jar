@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:id="@+id/action_server_url"
-        android:title="Đổi địa chỉ máy chủ" />
-    <item
-        android:id="@+id/action_reload"
-        android:title="Tải lại trang" />
-</menu>

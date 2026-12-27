@@ -66,8 +66,9 @@ web trong WebView — vẫn chọn/kéo-thả ZIP, xem log trực tiếp và t�
 - **Build thủ công:** mở thư mục `android/` bằng Android Studio, hoặc
   `gradle :app:assembleDebug` (JDK 17 + Android SDK 34). Chi tiết trong
   [`android/README.md`](android/README.md).
-- Sau khi cài, vào menu **⋮ → Đổi địa chỉ máy chủ** và nhập địa chỉ server
-  (ví dụ `http://192.168.1.10:8000` trong LAN, hoặc domain `https://...` của bạn).
+- Sau khi cài, nhập địa chỉ server vào trường **Địa chỉ máy chủ** ngay đầu
+  màn hình chính và bấm **Lưu** (app tự kiểm tra kết nối); ví dụ
+  `http://192.168.1.10:8000` trong LAN, hoặc domain `https://...` của bạn.
 
 ## Tạo plugin mẫu để kiểm thử
 
