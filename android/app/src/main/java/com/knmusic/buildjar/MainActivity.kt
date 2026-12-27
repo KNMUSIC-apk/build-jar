@@ -392,7 +392,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun downloadJar() {
         val jobId = currentJobId ?: return
-        val fileName = lastSnapshot?.jarName?.ifEmpty { null } ?: "plugin.jar"
+        val fileName = lastSnapshot?.jarName?.takeIf { it.isNotEmpty() } ?: "plugin.jar"
         enqueueDownload(BuildJarApi.jarUrl(serverUrl, jobId), fileName)
     }
 

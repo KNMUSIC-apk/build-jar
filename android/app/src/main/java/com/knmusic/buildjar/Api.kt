@@ -113,9 +113,9 @@ object BuildJarApi {
             obj.optJSONArray("log_lines")?.let { arr ->
                 for (i in 0 until arr.length()) logs.add(arr.optString(i))
             }
-            val jarName =
-                if (obj.isNull("jar_name")) null
-                else obj.optString("jar_name").ifEmpty { null }
+            val jarNameRaw =
+                if (obj.isNull("jar_name")) null else obj.optString("jar_name")
+            val jarName = jarNameRaw?.takeIf { it.isNotEmpty() }
             val duration =
                 if (obj.isNull("build_duration")) null
                 else obj.optDouble("build_duration")

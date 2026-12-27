@@ -53,6 +53,15 @@ jobs:
         working-directory: android
         run: gradle :app:assembleDebug --stacktrace
 
+      # Chỉ chạy khi build lỗi: trích xuất dòng lỗi biên dịch thành annotation
+      # để xem được ngay cả khi không tải được log đầy đủ.
+      - name: Report compile errors
+        if: failure()
+        working-directory: android
+        run: |
+          gradle :app:assembleDebug --console=plain 2>&1 | grep -E "^e: |error:" | head -60 | while IFS= read -r line; do echo "::error::$line"; done
+          true
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
