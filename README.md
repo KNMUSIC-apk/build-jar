@@ -103,6 +103,8 @@ Xem `.env.example`. Các biến chính:
 | `MAVEN_BIN` / `GRADLE_BIN` | `mvn` / `gradle` | Lệnh Maven/Gradle hệ thống (fallback khi không có wrapper) |
 | `BUILD_MEMORY_LIMIT_MB` | `0` (tắt) | Giới hạn RAM tiến trình build (khuyến nghị dùng limit ở tầng container) |
 | `BUILD_CPU_TIME_LIMIT_SEC` | `0` (tắt) | Giới hạn CPU-time tiến trình build |
+| `ENABLE_RATE_LIMIT` | `false` | Bật rate-limit đơn giản cho endpoint upload |
+| `RATE_LIMIT_PER_MINUTE` | `10` | Số request upload tối đa/phút/IP khi bật rate-limit |
 
 ### JDK
 

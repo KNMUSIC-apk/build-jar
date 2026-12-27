@@ -5,10 +5,11 @@ import asyncio
 import json
 import os
 import shutil
+import time
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -20,6 +21,22 @@ from app import security
 
 manager = JobManager(settings)
 build_semaphore = asyncio.Semaphore(settings.max_concurrent_builds)
+
+# Rate-limit đơn giản cho endpoint upload (bật bằng ENABLE_RATE_LIMIT=true).
+# Khi triển khai public vẫn nên đặt rate-limit/auth ở reverse proxy phía trước.
+_upload_log: dict[str, list[float]] = {}
+
+
+def _rate_limited(client_ip: str) -> bool:
+    if not settings.enable_rate_limit:
+        return False
+    now = time.time()
+    hits = [t for t in _upload_log.get(client_ip, []) if now - t < 60]
+    _upload_log[client_ip] = hits
+    if len(hits) >= settings.rate_limit_per_minute:
+        return True
+    hits.append(now)
+    return False
 
 
 def _sse(event: str, data) -> str:
@@ -54,7 +71,17 @@ async def health():
 
 
 @app.post("/api/jobs")
-async def create_job(file: UploadFile = File(...)):
+async def create_job(request: Request, file: UploadFile = File(...)):
+    client_ip = request.client.host if request.client else "unknown"
+    if _rate_limited(client_ip):
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                f"Quá nhiều yêu cầu upload trong 1 phút "
+                f"(giới hạn {settings.rate_limit_per_minute}). Vui lòng thử lại sau."
+            ),
+        )
+
     filename = file.filename or ""
     if not filename.lower().endswith(".zip"):
         raise HTTPException(status_code=400, detail="Chỉ chấp nhận file .zip")

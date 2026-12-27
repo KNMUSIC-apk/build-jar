@@ -114,3 +114,19 @@ def test_sse_stream_snapshot_no_duplicate_logs(client):
     assert '"status": "failed"' in body
     # Dòng LỖI chỉ xuất hiện trong snapshot, không bị replay thành event log trùng.
     assert body.count("event: log") == 0
+
+
+def test_rate_limit_when_enabled(client, monkeypatch):
+    import app.main as main_module
+
+    monkeypatch.setattr(main_module.settings, "enable_rate_limit", True)
+    monkeypatch.setattr(main_module.settings, "rate_limit_per_minute", 2)
+    main_module._upload_log.clear()
+
+    data = zip_bytes({"README.txt": "hi"})
+    for _ in range(2):
+        r = client.post("/api/jobs", files={"file": ("x.zip", io.BytesIO(data), "application/zip")})
+        assert r.status_code == 200
+    r = client.post("/api/jobs", files={"file": ("x.zip", io.BytesIO(data), "application/zip")})
+    assert r.status_code == 429
+    main_module._upload_log.clear()
