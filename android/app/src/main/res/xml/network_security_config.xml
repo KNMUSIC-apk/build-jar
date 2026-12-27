@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Cho phép http:// tới máy chủ build-jar trên mạng LAN (mặc định Android chặn cleartext).
+    Khi triển khai public nên dùng https:// và có thể xoá cleartextTrafficPermitted.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

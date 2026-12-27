@@ -55,6 +55,20 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 Mở <http://localhost:8000>.
 
+## App Android (APK)
+
+Thư mục [`android/`](android/README.md) chứa app Android (Kotlin) bọc giao diện
+web trong WebView — vẫn chọn/kéo-thả ZIP, xem log trực tiếp và tải JAR về máy
+(server build vẫn là bản web ở trên).
+
+- **Lấy APK có sẵn:** tab **Actions** trên GitHub → workflow **Build Android APK**
+  → tải artifact `build-jar-app-debug-apk` → cài `app-debug.apk`.
+- **Build thủ công:** mở thư mục `android/` bằng Android Studio, hoặc
+  `gradle :app:assembleDebug` (JDK 17 + Android SDK 34). Chi tiết trong
+  [`android/README.md`](android/README.md).
+- Sau khi cài, vào menu **⋮ → Đổi địa chỉ máy chủ** và nhập địa chỉ server
+  (ví dụ `http://192.168.1.10:8000` trong LAN, hoặc domain `https://...` của bạn).
+
 ## Tạo plugin mẫu để kiểm thử
 
 ```bash
@@ -191,6 +205,8 @@ app/
 static/         Giao diện HTML/CSS/JS thuần (kéo-thả, stepper, log trực tiếp)
 scripts/        make_sample_plugin.py — sinh ZIP plugin mẫu để kiểm thử
 tests/          pytest cho security/project/artifact/API
+android/        App Android (Kotlin/WebView) — xem android/README.md
+.github/workflows/build-apk.yml   CI build APK khi push vào android/
 Dockerfile, docker-compose.yml, .env.example, requirements.txt
 ```
 
