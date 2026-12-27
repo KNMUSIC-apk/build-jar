@@ -55,6 +55,47 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 Mở <http://localhost:8000>.
 
+## Chế độ cloud: build trên GitHub Actions (+ AI tự sửa lỗi)
+
+Đặt `BUILD_MODE=github` thì máy chủ **không cần JDK/Maven/Gradle** — nó chỉ nhận
+ZIP, đẩy source lên một nhánh tạm `builds/<job-id>` trên GitHub, chờ
+[GitHub Actions](.github/workflows/build-plugin.yml) build bằng JDK 17 thật,
+rồi tải JAR về trả cho người dùng. Nhánh tạm được xoá sau khi xong.
+
+Luồng AI tự sửa lỗi diễn ra ngay trong runner: build fail → `scripts/cloud_build.py`
+gửi log lỗi + source cho LLM (chuẩn OpenAI-compatible) → AI trả patch JSON →
+áp dụng patch an toàn → build lại, tối đa `AI_MAX_ATTEMPTS` lần.
+
+Cách bật:
+
+1. **Merge branch này vào `main`** — workflow `build-plugin.yml` phải có trên
+   nhánh mặc định để các nhánh `builds/*` kế thừa được nó.
+2. Tạo **fine-grained PAT** cho repo build (khuyến nghị **repo private** vì source
+   sẽ nằm trên GitHub) với quyền tối thiểu: **Contents: Read and write**,
+   **Actions: Read and write**.
+3. Chạy server ở chế độ cloud — bản nhẹ không JDK:
+
+   ```bash
+   cp .env.example .env   # điền GITHUB_TOKEN, GITHUB_REPO=owner/repo
+   docker compose -f docker-compose.yml -f docker-compose.cloud.yml up --build
+   ```
+
+   Hoặc chạy trực tiếp: `BUILD_MODE=github GITHUB_TOKEN=... GITHUB_REPO=owner/repo uvicorn app.main:app --port 8000`
+4. (Tuỳ chọn) Bật AI sửa lỗi: vào **Settings → Secrets and variables → Actions**
+   của repo build, thêm Secret `AI_API_KEY`. Tuỳ chỉnh qua Variables:
+   `AI_BASE_URL` (mặc định `https://api.openai.com/v1` — đổi sang OpenRouter/DeepSeek…),
+   `AI_MODEL` (mặc định `gpt-4o-mini`), `AI_MAX_ATTEMPTS` (mặc định `2`).
+
+Biến môi trường liên quan: `BUILD_MODE`, `GITHUB_TOKEN`, `GITHUB_REPO`,
+`GITHUB_BASE_REF` (mặc định `main`), `GITHUB_POLL_INTERVAL_SECONDS`,
+`GITHUB_TIMEOUT_SECONDS`, `GITHUB_DELETE_BRANCH`.
+
+> ⚠️ **Bảo mật:** token GitHub và AI key chỉ đặt ở máy chủ / GitHub Secrets —
+> **tuyệt đối không nhúng vào APK** (giải nén APK là lấy được). Code build trên
+> cloud vẫn là code lạ thực thi trong runner của GitHub (đã cách ly sẵn), nhưng
+> source được đẩy lên GitHub và gửi cho nhà cung cấp AI khi bật AI-fix — hãy dùng
+> repo private và cân nhắc tính riêng tư của source.
+
 ## App Android (APK)
 
 Thư mục [`android/`](android/README.md) chứa app Android (Kotlin) bọc giao diện
@@ -120,6 +161,11 @@ Xem `.env.example`. Các biến chính:
 | `BUILD_CPU_TIME_LIMIT_SEC` | `0` (tắt) | Giới hạn CPU-time tiến trình build |
 | `ENABLE_RATE_LIMIT` | `false` | Bật rate-limit đơn giản cho endpoint upload |
 | `RATE_LIMIT_PER_MINUTE` | `10` | Số request upload tối đa/phút/IP khi bật rate-limit |
+| `BUILD_MODE` | `local` | `local` = build bằng JDK trên máy; `github` = build trên GitHub Actions |
+| `GITHUB_TOKEN` | *(trống)* | Token GitHub (Contents + Actions) cho chế độ cloud — đặt ở server, không nhúng APK |
+| `GITHUB_REPO` | *(trống)* | Repo đích dạng `owner/repo` cho chế độ cloud |
+| `GITHUB_BASE_REF` | `main` | Nhánh gốc chứa workflow build cloud |
+| `GITHUB_TIMEOUT_SECONDS` | `1800` | Thời gian tối đa chờ một lần build trên GitHub Actions |
 
 ### JDK
 

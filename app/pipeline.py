@@ -6,7 +6,7 @@ import os
 import time
 from typing import TYPE_CHECKING
 
-from app import artifact, build, project, security
+from app import artifact, build, cloud, project, security
 from app.config import Settings
 
 if TYPE_CHECKING:
@@ -60,40 +60,52 @@ async def run_pipeline(
 
             # --- Build ---
             await job.set_status("building")
-            cmd, tool = build_command(info, settings)
-            await job.add_log(f"Bắt đầu build bằng {tool}: {' '.join(cmd)}")
-            try:
-                rc = await build.run_build_command(
-                    job, cmd, info.root, settings, settings.build_timeout_seconds
+            if settings.build_mode == "github":
+                # Cloud mode: không cần JDK ở máy này — GitHub Actions build hộ
+                # (kèm AI tự sửa lỗi trong runner nếu cấu hình secret).
+                jar_path, jar_name, jar_size = await cloud.build_on_github(
+                    job, settings
                 )
-            except TimeoutError as e:
-                raise RuntimeError(str(e))
-            if rc != 0:
-                raise RuntimeError(
-                    f"Build thất bại (mã thoát {rc}). Xem log bên dưới để biết "
-                    f"nguyên nhân (thường do lỗi Java/dependency)."
-                )
-            await job.add_log(f"Build hoàn tất (mã thoát {rc}).")
+                await job.set_status("verifying")
+                job.jar_path = jar_path
+                job.jar_name = jar_name
+                job.jar_size = jar_size
+            else:
+                cmd, tool = build_command(info, settings)
+                await job.add_log(f"Bắt đầu build bằng {tool}: {' '.join(cmd)}")
+                try:
+                    rc = await build.run_build_command(
+                        job, cmd, info.root, settings, settings.build_timeout_seconds
+                    )
+                except TimeoutError as e:
+                    raise RuntimeError(str(e))
+                if rc != 0:
+                    raise RuntimeError(
+                        f"Build thất bại (mã thoát {rc}). Xem log bên dưới để biết "
+                        f"nguyên nhân (thường do lỗi Java/dependency)."
+                    )
+                await job.add_log(f"Build hoàn tất (mã thoát {rc}).")
 
-            # --- Kiểm tra JAR ---
-            await job.set_status("verifying")
-            jars = await asyncio.to_thread(
-                artifact.find_jars, info.root, info.build_type
-            )
-            await job.add_log(
-                f"Tìm thấy {len(jars)} file JAR sau khi loại trừ "
-                f"sources/javadoc/tests/original."
-            )
-            chosen = await asyncio.to_thread(artifact.select_artifact, jars)
-            job.jar_path = chosen.path
-            job.jar_name = chosen.name
-            job.jar_size = chosen.size
+                # --- Kiểm tra JAR ---
+                await job.set_status("verifying")
+                jars = await asyncio.to_thread(
+                    artifact.find_jars, info.root, info.build_type
+                )
+                await job.add_log(
+                    f"Tìm thấy {len(jars)} file JAR sau khi loại trừ "
+                    f"sources/javadoc/tests/original."
+                )
+                chosen = await asyncio.to_thread(artifact.select_artifact, jars)
+                job.jar_path = chosen.path
+                job.jar_name = chosen.name
+                job.jar_size = chosen.size
+
             job.finished_at = time.time()
             job.build_duration = job.finished_at - job.started_at
             await job.add_log(
-                f"Chọn artifact: {chosen.name} ({chosen.size} bytes)."
+                f"Chọn artifact: {job.jar_name} ({job.jar_size} bytes)."
             )
-            await job.set_status("success", f"Build thành công: {chosen.name}")
+            await job.set_status("success", f"Build thành công: {job.jar_name}")
 
     except Exception as e:  # noqa: BLE001
         job.error = str(e)

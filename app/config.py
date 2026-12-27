@@ -1,6 +1,8 @@
 """Cấu hình ứng dụng, đọc từ biến môi trường (xem .env.example)."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +28,18 @@ class Settings(BaseSettings):
 
     # --- Đồng thời ---
     max_concurrent_builds: int = 2
+
+    # --- Chế độ build ---
+    # "local": build ngay trên máy này bằng JDK/Maven/Gradle (mặc định).
+    # "github": đẩy source lên GitHub, build bằng GitHub Actions — máy này
+    # không cần JDK. Cần GITHUB_TOKEN + GITHUB_REPO, xem mục "Chế độ cloud" trong README.
+    build_mode: Literal["local", "github"] = "local"
+    github_token: str = ""
+    github_repo: str = ""  # dạng owner/repo
+    github_base_ref: str = "main"  # nhánh gốc chứa workflow build-plugin.yml
+    github_poll_interval_seconds: int = 15
+    github_timeout_seconds: int = 1800
+    github_delete_branch: bool = True  # xoá nhánh builds/<job> sau khi xong
 
     # --- Công cụ build ---
     # JAVA_HOME mặc định lấy từ môi trường (trong image là JDK 17).
