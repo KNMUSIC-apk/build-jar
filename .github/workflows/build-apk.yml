@@ -13,6 +13,9 @@ on:
     paths:
       - "android/**"
       - ".github/workflows/build-apk.yml"
+    # Push tag kiểu android-vX.Y.Z → build xong tự tạo GitHub Release kèm file .apk
+    tags:
+      - "android-v*"
 
 permissions:
   contents: read
@@ -56,3 +59,42 @@ jobs:
           name: build-jar-app-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  # Chỉ chạy khi push tag android-v* (ví dụ: git tag android-v1.0.0 && git push origin android-v1.0.0)
+  release:
+    name: Publish GitHub Release with APK
+    needs: build-apk
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: build-jar-app-debug-apk
+          path: apk
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Build JAR Android ${{ github.ref_name }}
+          body: |
+            ## App Android Build JAR (Kotlin + WebView)
+
+            Bọc giao diện web của build-jar: chọn file ZIP plugin Minecraft,
+            xem log build trực tiếp và tải JAR về máy — việc build nặng do
+            máy chủ (FastAPI + JDK 17) đảm nhiệm.
+
+            ### Cài đặt
+            1. Tải file `app-debug.apk` đính kèm bên dưới.
+            2. Mở file và cài đặt (cho phép "cài từ nguồn không rõ" nếu máy hỏi —
+               đây là bản ký bằng debug key, không phát hành lên CH Play).
+            3. Chạy máy chủ build-jar (`docker compose up --build`, port 8000).
+            4. Mở app → menu ⋮ → **Đổi địa chỉ máy chủ** → nhập địa chỉ máy chủ
+               (ví dụ `http://192.168.1.10:8000` trong LAN, hoặc domain `https://...`).
+               Địa chỉ mặc định `http://10.0.2.2:8000` chỉ dùng cho máy ảo Android Studio.
+          files: apk/app-debug.apk

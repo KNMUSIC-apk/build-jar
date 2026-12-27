@@ -6,16 +6,24 @@ nặng vẫn do máy chủ (FastAPI + JDK) thực hiện, điện thoại chỉ 
 
 ## Cài đặt nhanh (không cần build)
 
-1. Vào tab **Actions** của repository trên GitHub → workflow **Build Android APK**
+1. (Nhanh nhất) Vào trang **Releases** của repository trên GitHub → bản phát hành
+   mới nhất (tag `android-vX.Y.Z`) → tải file `app-debug.apk` đính kèm.
+   Các bản phát hành này được workflow tự tạo mỗi khi gắn tag, ví dụ:
+
+   ```bash
+   git tag android-v1.0.0 && git push origin android-v1.0.0
+   ```
+
+2. Hoặc vào tab **Actions** của repository trên GitHub → workflow **Build Android APK**
    → lần chạy thành công gần nhất → mục **Artifacts** → tải
    `build-jar-app-debug-apk` và giải nén để lấy file `app-debug.apk`.
-2. Gửi file APK vào điện thoại và cài đặt (cho phép "cài từ nguồn không rõ"
+3. Gửi file APK vào điện thoại và cài đặt (cho phép "cài từ nguồn không rõ"
    nếu máy hỏi). Đây là **bản debug** (ký bằng debug key) — cài trực tiếp thoải mái,
    nhưng không phát hành lên CH Play được.
-3. Mở app → menu **⋮** → **Đổi địa chỉ máy chủ** → nhập địa chỉ server build-jar:
+4. Mở app → menu **⋮** → **Đổi địa chỉ máy chủ** → nhập địa chỉ server build-jar:
    - Cùng mạng LAN: `http://192.168.1.10:8000` (IP của máy chạy `docker compose up`)
    - Internet: `https://build.example.com` (domain/VPS của bạn)
-4. Kéo-thả hoặc chọn file ZIP → chờ build → bấm **Tải file JAR** (file lưu vào
+5. Kéo-thả hoặc chọn file ZIP → chờ build → bấm **Tải file JAR** (file lưu vào
    thư mục `Download` của máy).
 
 Mặc định app trỏ tới `http://10.0.2.2:8000` — địa chỉ này chỉ đúng với **máy ảo
