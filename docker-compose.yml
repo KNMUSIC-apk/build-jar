@@ -1,0 +1,30 @@
+services:
+  build-jar:
+    build: .
+    container_name: build-jar
+    ports:
+      - "8000:8000"
+    environment:
+      WORK_DIR: /data/work
+      # Tuỳ chọn: MAX_UPLOAD_BYTES, MAX_UNCOMPRESSED_BYTES, MAX_FILE_COUNT,
+      # BUILD_TIMEOUT_SECONDS, MAX_CONCURRENT_BUILDS, JOB_TTL_SECONDS...
+      # (xem .env.example)
+    volumes:
+      # Chỉ mount thư mục dữ liệu work. TUYỆT ĐỐI không mount /var/run/docker.sock
+      # hay thư mục nhạy cảm của máy chủ vào container build này.
+      - build-work:/data/work
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 3G
+    restart: unless-stopped
+
+volumes:
+  build-work:
