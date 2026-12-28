@@ -196,9 +196,42 @@ def collect_jars(workspace: Path) -> list[Path]:
     return jars
 
 
+KNOWN_IMPORT_FIXES = [
+    # Adventure 4.14+: Placeholder chuyển từ package minimessage sang tag.resolver.
+    (
+        "import net.kyori.adventure.text.minimessage.Placeholder;",
+        "import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;",
+    ),
+]
+
+
+def apply_known_fixes(workspace: Path) -> list[str]:
+    """Áp dụng các sửa đổi tương thích API đã biết trước khi build (codemod nhỏ)."""
+    changed: list[str] = []
+    for path in sorted(workspace.rglob("*.java")):
+        rel = path.relative_to(workspace)
+        if any(part in SKIP_DIRS for part in rel.parts):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        new_text = text
+        for old, new in KNOWN_IMPORT_FIXES:
+            new_text = new_text.replace(old, new)
+        if new_text != text:
+            path.write_text(new_text, encoding="utf-8")
+            changed.append(rel.as_posix())
+    return changed
+
+
 def main() -> int:
     workspace = Path.cwd()
     cmd = detect_build(workspace)
+
+    fixed = apply_known_fixes(workspace)
+    if fixed:
+        print(f"🔧 Codemod tương thích API đã áp dụng cho: {', '.join(fixed)}")
 
     api_key = os.environ.get("AI_API_KEY", "").strip()
     base_url = os.environ.get("AI_BASE_URL", "https://api.openai.com/v1")

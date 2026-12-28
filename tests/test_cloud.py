@@ -263,6 +263,19 @@ def test_cloud_build_script_detect_and_jars(tmp_path):
     assert names == ["app.jar", "g.jar"]
 
 
+def test_cloud_build_script_known_import_fix(tmp_path):
+    cb = load_cloud_build()
+    java = tmp_path / "src/main/java/com/example"
+    java.mkdir(parents=True)
+    f = java / "Msg.java"
+    f.write_text(
+        "import net.kyori.adventure.text.minimessage.Placeholder;\nclass Msg {}\n"
+    )
+    changed = cb.apply_known_fixes(tmp_path)
+    assert changed == ["src/main/java/com/example/Msg.java"]
+    assert "tag.resolver.Placeholder" in f.read_text()
+
+
 def test_build_plugin_workflow_yaml():
     import yaml
 
