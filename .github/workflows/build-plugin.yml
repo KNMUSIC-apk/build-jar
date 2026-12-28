@@ -75,3 +75,42 @@ jobs:
           name: plugin-jar
           path: artifact-out/
           if-no-files-found: error
+
+  # Đính kèm JAR vào GitHub Release để tải trực tiếp (chỉ trên nhánh fix này).
+  release:
+    name: Publish JAR release
+    needs: build
+    if: success()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Download JAR artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: plugin-jar
+          path: jarfile
+
+      - name: Prepare JAR
+        run: |
+          mkdir -p release
+          find jarfile -name '*.jar' -exec cp {} release/ \;
+          ls -lh release
+
+      - name: Create GitHub Release with JAR
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: randomtp-fixed-1
+          name: RandomTP — JAR đã fix compile (build-jar)
+          body: |
+            JAR RandomTP build thành công trên GitHub Actions sau khi fix 2 lỗi compile:
+
+            - `Placeholder`: import cũ `net.kyori.adventure.text.minimessage.Placeholder`
+              không còn tồn tại trên Adventure mới → chuyển sang
+              `net.kyori.adventure.text.minimessage.tag.resolver.Placeholder`.
+            - Paper 1.21.4: `BukkitScheduler.runTaskTimer(Plugin, Consumer, ...)` trả `void`
+              → giữ handle `BukkitTask` qua tham số `task` của Consumer thay vì gán kết quả.
+
+            Nguồn đã sửa nằm trên nhánh `builds/ce8aefe9d98743429a89b9578f11aaa1`.
+          files: release/*.jar
