@@ -1,0 +1,23 @@
+# Blueprint triển khai máy chủ build-jar lên Render (gói free).
+# Cách dùng: Render → New → Blueprint → chọn repo KNMUSIC-apk/build-jar.
+# GITHUB_TOKEN không nằm ở đây: Render sẽ hỏi điền khi tạo Blueprint.
+services:
+  - type: web
+    name: build-jar
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GITHUB_REPO
+        value: KNMUSIC-apk/build-jar
+      - key: GITHUB_BASE_REF
+        value: main
+      - key: MAX_CONCURRENT_BUILDS
+        value: "1"
+      - key: WORK_DIR
+        value: /data/work
