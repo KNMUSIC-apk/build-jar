@@ -61,6 +61,14 @@ jobs:
       - name: Build plugin (kèm AI tự sửa lỗi nếu có cấu hình)
         run: python3 scripts/cloud_build.py
 
+      # Chỉ chạy khi build lỗi: trích xuất dòng [ERROR] từ build-output.log
+      # thành annotation để đọc được nguyên nhân qua API.
+      - name: Report build errors
+        if: failure()
+        run: |
+          grep -E "^\[ERROR\]|BUILD FAILURE|BUILD_FAILED|BUILD_OK|AI " build-output.log 2>/dev/null | tail -60 | while IFS= read -r line; do echo "::error::$line"; done
+          true
+
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
