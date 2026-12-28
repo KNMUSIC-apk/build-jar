@@ -1,0 +1,36 @@
+# Build JAR trên GitHub Actions (cloud) — server chỉ nhận ZIP, đẩy source lên
+# GitHub và chờ Actions trả JAR về. Không cần JDK/Maven/Gradle ở host.
+# Điền GITHUB_TOKEN + GITHUB_REPO vào file .env cùng thư mục rồi chạy:
+#   docker compose up --build
+services:
+  build-jar:
+    build: .
+    container_name: build-jar
+    ports:
+      - "8000:8000"
+    environment:
+      WORK_DIR: /data/work
+      GITHUB_TOKEN: ${GITHUB_TOKEN:?Thieu GITHUB_TOKEN trong .env}
+      GITHUB_REPO: ${GITHUB_REPO:-KNMUSIC-apk/build-jar}
+      GITHUB_BASE_REF: ${GITHUB_BASE_REF:-main}
+      # Tuỳ chọn: GITHUB_POLL_INTERVAL_SECONDS, GITHUB_TIMEOUT_SECONDS,
+      # GITHUB_DELETE_BRANCH, MAX_UPLOAD_BYTES... (xem .env.example)
+    volumes:
+      # Chỉ mount thư mục dữ liệu work. TUYỆT ĐỐI không mount /var/run/docker.sock
+      # hay thư mục nhạy cảm của máy chủ vào container này.
+      - build-work:/data/work
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+    restart: unless-stopped
+
+volumes:
+  build-work:

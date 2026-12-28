@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Build JAR từ ZIP &mdash; Minecraft Plugin</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <h1>🔧 Build JAR từ ZIP</h1>
+      <p class="subtitle">
+        Tải lên file <code>.zip</code> chứa source code plugin Minecraft (Bukkit/Spigot/Paper)
+        do AI tạo &mdash; ứng dụng tự giải nén, nhận diện Maven/Gradle, compile bằng JDK thật và trả về JAR.
+      </p>
+    </header>
+
+    <!-- Vùng upload -->
+    <section id="upload-section" class="card">
+      <div id="dropzone" class="dropzone" tabindex="0">
+        <div class="dropzone-inner">
+          <div class="icon">📦</div>
+          <p class="dz-title">Kéo &nbsp;thả file <strong>.zip</strong> vào đây</p>
+          <p class="dz-sub">hoặc nhấn để chọn file (chỉ chấp nhận .zip, tối đa <span id="max-size">100MB</span>)</p>
+          <input type="file" id="file-input" accept=".zip,application/zip" hidden />
+          <button id="browse-btn" class="btn btn-primary" type="button">Chọn file ZIP</button>
+        </div>
+      </div>
+      <p id="upload-error" class="error-line" hidden></p>
+    </section>
+
+    <!-- Trạng thái / kết quả -->
+    <section id="result-section" class="card" hidden>
+      <div class="file-meta">
+        <span id="file-name" class="file-name">—</span>
+        <span id="file-size" class="file-size">—</span>
+      </div>
+
+      <!-- Stepper -->
+      <ol id="stepper" class="stepper">
+        <li data-step="queued"><span class="dot"></span><span class="label">Chờ</span></li>
+        <li data-step="extracting"><span class="dot"></span><span class="label">Giải nén</span></li>
+        <li data-step="detecting"><span class="dot"></span><span class="label">Nhận diện</span></li>
+        <li data-step="building"><span class="dot"></span><span class="label">Build</span></li>
+        <li data-step="verifying"><span class="dot"></span><span class="label">Kiểm tra JAR</span></li>
+        <li data-step="done"><span class="dot"></span><span class="label">Hoàn tất</span></li>
+      </ol>
+
+      <div id="status-banner" class="status-banner">Đang xử lý…</div>
+
+      <div id="error-box" class="error-box" hidden>
+        <strong>❌ Build thất bại:</strong>
+        <p id="error-detail"></p>
+      </div>
+
+      <!-- Log -->
+      <div class="log-wrap">
+        <div class="log-head">
+          <span>Build log</span>
+          <span id="build-info" class="build-info"></span>
+        </div>
+        <pre id="log" class="log"></pre>
+      </div>
+
+      <!-- Hành động -->
+      <div class="actions">
+        <a id="download-jar" class="btn btn-primary" hidden>Tải file JAR ⬇</a>
+        <a id="download-log" class="btn btn-ghost" hidden>Tải log</a>
+        <button id="new-build" class="btn btn-ghost" hidden>Build file mới</button>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <p>Chạy trên JDK 17 · Maven/Gradle thực sự · Không đổi tên ZIP thành JAR, không JAR rỗng.</p>
+    </footer>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
