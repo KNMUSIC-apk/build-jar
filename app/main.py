@@ -66,8 +66,21 @@ async def health():
     return {
         "status": "ok",
         "max_upload_bytes": settings.max_upload_bytes,
-        "build_timeout_seconds": settings.build_timeout_seconds,
+        "build_backend": "github-actions",
     }
+
+
+@app.get("/api/github-check")
+async def github_check():
+    """Chẩn đoán quyền GITHUB_TOKEN (không trả về token)."""
+    from app import cloud as cloud_mod
+
+    result = await asyncio.to_thread(
+        cloud_mod.check_github_access,
+        settings.github_token,
+        settings.github_repo,
+    )
+    return result
 
 
 @app.post("/api/jobs")
