@@ -37,33 +37,53 @@ def _classify(root: str) -> tuple[Optional[str], bool]:
     return None, False
 
 
-def _find_candidate_roots(extract_dir: str) -> list[str]:
-    """Tìm các thư mục có chứa build file (ở root hoặc 1 cấp con)."""
-    roots: list[str] = []
+# Thư mục không bao giờ chứa project root (build output / rác / IDE).
+SKIP_DIRS = {
+    ".git", "__MACOSX", "target", "build", ".gradle",
+    "node_modules", ".idea", ".kotlin", ".settings", ".vscode",
+}
 
+
+def _has_build_file(dir_path: str) -> bool:
+    return any(os.path.isfile(os.path.join(dir_path, bf)) for bf in BUILD_FILES)
+
+
+def _child_dirs(base: str) -> list[str]:
+    try:
+        entries = sorted(os.listdir(base))
+    except OSError:
+        return []
+    out: list[str] = []
+    for entry in entries:
+        if entry.startswith(".") or entry in SKIP_DIRS:
+            continue
+        full = os.path.join(base, entry)
+        if os.path.isdir(full):
+            out.append(full)
+    return out
+
+
+def _find_candidate_roots(extract_dir: str) -> list[str]:
+    """Tìm các thư mục có chứa build file: ưu tiên root, rồi 1 cấp con, rồi 2 cấp.
+
+    Trả về các ứng viên ở cấp nông nhất tìm thấy (tránh lẫn project lồng nhau).
+    """
     # Trường hợp build file nằm ngay tại root ZIP
-    for bf in BUILD_FILES:
-        if os.path.isfile(os.path.join(extract_dir, bf)):
-            roots.append(extract_dir)
-            break
+    if _has_build_file(extract_dir):
+        return [extract_dir]
+
+    # Trường hợp nằm trong 1 thư mục con (vd my-plugin/pom.xml)
+    level1 = _child_dirs(extract_dir)
+    roots = [d for d in level1 if _has_build_file(d)]
     if roots:
         return roots
 
-    # Trường hợp nằm trong 1 thư mục con
-    try:
-        entries = sorted(os.listdir(extract_dir))
-    except FileNotFoundError:
-        entries = []
-    for entry in entries:
-        full = os.path.join(extract_dir, entry)
-        if not os.path.isdir(full):
-            continue
-        if entry.startswith(".") or entry in ("__MACOSX",):
-            continue
-        for bf in BUILD_FILES:
-            if os.path.isfile(os.path.join(full, bf)):
-                roots.append(full)
-                break
+    # Trường hợp nằm sâu hơn 1 cấp (vd plugins/my-plugin/pom.xml)
+    roots = []
+    for sub in level1:
+        for nested in _child_dirs(sub):
+            if _has_build_file(nested):
+                roots.append(nested)
     return roots
 
 

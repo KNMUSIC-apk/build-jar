@@ -1,13 +1,17 @@
 package com.knmusic.buildjar
 
 import android.app.DownloadManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -18,6 +22,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -35,17 +41,26 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scrollView: ScrollView
     private lateinit var serverInput: EditText
     private lateinit var connStatusText: TextView
+    private lateinit var githubStatusText: TextView
     private lateinit var fileInfoText: TextView
     private lateinit var statusText: TextView
+    private lateinit var stepsRow: LinearLayout
     private lateinit var jobInfoText: TextView
     private lateinit var errorText: TextView
     private lateinit var logText: TextView
     private lateinit var progressBar: ProgressBar
+    private lateinit var historyContainer: LinearLayout
+    private lateinit var historyEmptyText: TextView
     private lateinit var pickFileBtn: Button
     private lateinit var buildBtn: Button
     private lateinit var downloadJarBtn: Button
     private lateinit var downloadLogBtn: Button
     private lateinit var resetBtn: Button
+
+    // Chip các bước tiến trình (tạo trong buildSteps()).
+    private val stepChips = mutableListOf<TextView>()
+    @Volatile
+    private var lastProgressUiAt = 0L
 
     // --- Hạ tầng luồng ---
     private val io: ExecutorService = Executors.newSingleThreadExecutor()
@@ -85,12 +100,16 @@ class MainActivity : AppCompatActivity() {
         scrollView = findViewById(R.id.scroll_view)
         serverInput = findViewById(R.id.server_input)
         connStatusText = findViewById(R.id.conn_status)
+        githubStatusText = findViewById(R.id.github_status)
         fileInfoText = findViewById(R.id.file_info_text)
         statusText = findViewById(R.id.status_text)
+        stepsRow = findViewById(R.id.steps_row)
         jobInfoText = findViewById(R.id.job_info_text)
         errorText = findViewById(R.id.error_text)
         logText = findViewById(R.id.log_text)
         progressBar = findViewById(R.id.progress_bar)
+        historyContainer = findViewById(R.id.history_container)
+        historyEmptyText = findViewById(R.id.history_empty_text)
         pickFileBtn = findViewById(R.id.pick_file_btn)
         buildBtn = findViewById(R.id.build_btn)
         downloadJarBtn = findViewById(R.id.download_jar_btn)
@@ -101,15 +120,19 @@ class MainActivity : AppCompatActivity() {
         serverInput.setSelection(serverInput.text.length)
 
         findViewById<Button>(R.id.save_server_btn).setOnClickListener { saveServer() }
+        findViewById<Button>(R.id.copy_log_btn).setOnClickListener { copyLog() }
+        findViewById<Button>(R.id.history_refresh_btn).setOnClickListener { loadHistory() }
         pickFileBtn.setOnClickListener { filePickerLauncher.launch(arrayOf("*/*")) }
         buildBtn.setOnClickListener { startBuild() }
         downloadJarBtn.setOnClickListener { downloadJar() }
         downloadLogBtn.setOnClickListener { downloadLog() }
         resetBtn.setOnClickListener { resetAll() }
 
+        buildSteps()
         restoreSelectedFile(savedInstanceState)
         checkConnection()
         restoreLastJob()
+        loadHistory()
     }
 
     // ------------------------------------------------------------------
@@ -121,7 +144,7 @@ class MainActivity : AppCompatActivity() {
         if (value == null) {
             Toast.makeText(
                 this,
-                "Địa chỉ không hợp lệ (cần bắt đầu bằng http:// hoặc https://)",
+                "Địa chỉ không hợp lệ (cần là địa chỉ HTTPS của máy chủ)",
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -136,15 +159,17 @@ class MainActivity : AppCompatActivity() {
         resetJobUi()
         Toast.makeText(this, "Đã lưu máy chủ: $value", Toast.LENGTH_SHORT).show()
         checkConnection()
+        loadHistory()
     }
 
     private fun checkConnection() {
         val url = serverUrl
         if (url.isBlank()) {
             connStatusText.text =
-                "Chưa có địa chỉ máy chủ cloud — nhập địa chỉ server (đã cấu hình " +
-                    "GITHUB_TOKEN, ví dụ https://may-chu-cua-ban.example) rồi bấm Lưu."
+                "Chưa có địa chỉ máy chủ cloud — nhập địa chỉ server HTTPS (ví dụ " +
+                    "https://may-chu-cua-ban.example) rồi bấm Lưu."
             connStatusText.setTextColor(COLOR_GRAY)
+            githubStatusText.visibility = View.GONE
             return
         }
         connStatusText.text = "Đang kiểm tra kết nối…"
@@ -152,17 +177,29 @@ class MainActivity : AppCompatActivity() {
         try {
             io.execute {
                 val ok = BuildJarApi.checkHealth(url)
+                // Chỉ chẩn đoán GitHub khi máy chủ đã phản hồi (tránh tốn vòng lặp vô ích).
+                val githubMsg = if (ok) BuildJarApi.checkGithub(url) else null
                 mainHandler.post {
                     if (isDestroyed || isFinishing) return@post
                     if (ok) {
                         connStatusText.text = "✅ Kết nối OK: $url"
                         connStatusText.setTextColor(COLOR_GREEN)
+                        if (githubMsg != null) {
+                            githubStatusText.text = githubMsg
+                            githubStatusText.setTextColor(
+                                if (githubMsg.startsWith("☁ GitHub OK")) COLOR_GREEN else COLOR_RED
+                            )
+                            githubStatusText.visibility = View.VISIBLE
+                        } else {
+                            githubStatusText.visibility = View.GONE
+                        }
                     } else {
                         connStatusText.text =
                             "❌ Không kết nối được tới $url — hãy chắc chắn máy chủ " +
                                 "cloud đang chạy và điện thoại truy cập được địa chỉ " +
                                 "này, rồi bấm Lưu để thử lại."
                         connStatusText.setTextColor(COLOR_RED)
+                        githubStatusText.visibility = View.GONE
                     }
                 }
             }
@@ -174,8 +211,11 @@ class MainActivity : AppCompatActivity() {
     private fun normalizeUrl(raw: String): String? {
         var url = raw.trim()
         if (url.isEmpty()) return null
-        if (!url.contains("://")) url = "http://$url"
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+        // App chỉ nói chuyện qua HTTPS (cleartext bị chặn trong manifest) nên
+        // thiếu scheme thì mặc định https://, còn http:// thì nâng lên https://.
+        if (!url.contains("://")) url = "https://$url"
+        if (url.startsWith("http://")) url = "https://" + url.removePrefix("http://")
+        if (!url.startsWith("https://")) return null
         return url.trimEnd('/')
     }
 
@@ -238,14 +278,32 @@ class MainActivity : AppCompatActivity() {
         downloadJarBtn.visibility = View.GONE
         downloadLogBtn.visibility = View.GONE
         resetBtn.visibility = View.GONE
+        stepsRow.visibility = View.VISIBLE
+        updateStepper("queued")
         statusText.text = "⬆ Đang tải file lên máy chủ…"
         statusText.setTextColor(COLOR_DARK)
         logText.text = "Đang upload $name (${formatBytes(selectedFileSize)})…"
+        lastProgressUiAt = 0L
 
         try {
             io.execute {
                 try {
-                    val jobId = BuildJarApi.uploadZip(serverUrl, contentResolver, uri, name)
+                    val total = selectedFileSize
+                    val jobId = BuildJarApi.uploadZip(
+                        serverUrl, contentResolver, uri, name
+                    ) { sent ->
+                        // Callback từ luồng nền — dồn tối đa ~5 lần/giây.
+                        val now = System.currentTimeMillis()
+                        if (now - lastProgressUiAt < 200) return@uploadZip
+                        lastProgressUiAt = now
+                        mainHandler.post {
+                            if (isDestroyed || isFinishing) return@post
+                            val pct = if (total > 0) (sent * 100 / total) else -1
+                            statusText.text =
+                                if (pct >= 0) "⬆ Đang tải lên máy chủ… $pct% (${formatBytes(sent)}/${formatBytes(total)})"
+                                else "⬆ Đang tải lên máy chủ… (${formatBytes(sent)})"
+                        }
+                    }
                     mainHandler.post {
                         if (isDestroyed || isFinishing) return@post
                         currentJobId = jobId
@@ -338,6 +396,8 @@ class MainActivity : AppCompatActivity() {
         }
         statusText.text = text
         statusText.setTextColor(color)
+        stepsRow.visibility = View.VISIBLE
+        updateStepper(snap.status)
 
         // Cuộn xuống cuối log nếu người dùng đang ở cuối.
         val child = scrollView.getChildAt(0)
@@ -367,6 +427,7 @@ class MainActivity : AppCompatActivity() {
                 downloadJarBtn.visibility = View.VISIBLE
                 downloadLogBtn.visibility = View.VISIBLE
                 resetBtn.visibility = View.VISIBLE
+                loadHistory()
             }
             "failed" -> {
                 progressBar.visibility = View.GONE
@@ -379,6 +440,7 @@ class MainActivity : AppCompatActivity() {
 
                 downloadLogBtn.visibility = View.VISIBLE
                 resetBtn.visibility = View.VISIBLE
+                loadHistory()
             }
             else -> {
                 progressBar.visibility = View.VISIBLE
@@ -391,6 +453,238 @@ class MainActivity : AppCompatActivity() {
         }
         buildBtn.isEnabled = false
         pickFileBtn.isEnabled = false
+    }
+
+    // ------------------------------------------------------------------
+    // Thanh bước tiến trình + chép log
+    // ------------------------------------------------------------------
+
+    private fun buildSteps() {
+        stepsRow.removeAllViews()
+        stepChips.clear()
+        val labels = listOf("Chờ", "Giải nén", "Nhận diện", "Build", "Kiểm tra", "Xong")
+        labels.forEachIndexed { index, label ->
+            val chip = TextView(this).apply {
+                text = label
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(5), dp(8), dp(5))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = if (index == labels.lastIndex) 0 else dp(4)
+                }
+            }
+            styleStepChip(chip, StepState.PENDING)
+            stepsRow.addView(chip)
+            stepChips.add(chip)
+        }
+    }
+
+    private enum class StepState { PENDING, ACTIVE, DONE, FAILED }
+
+    private fun styleStepChip(chip: TextView, state: StepState) {
+        val (bg, fg) = when (state) {
+            StepState.PENDING -> 0xFFE5E7EB.toInt() to 0xFF6B7280.toInt()
+            StepState.ACTIVE -> 0xFF6366F1.toInt() to 0xFFFFFFFF.toInt()
+            StepState.DONE -> 0xFFDCFCE7.toInt() to 0xFF15803D.toInt()
+            StepState.FAILED -> 0xFFFEE2E2.toInt() to 0xFFB91C1C.toInt()
+        }
+        chip.background = GradientDrawable().apply {
+            cornerRadius = dp(999).toFloat()
+            setColor(bg)
+        }
+        chip.setTextColor(fg)
+    }
+
+    private fun updateStepper(status: String) {
+        if (stepChips.isEmpty()) return
+        val order = listOf("queued", "extracting", "detecting", "building", "verifying", "done")
+        val current = when (status) {
+            "success" -> order.lastIndex
+            else -> order.indexOf(status).takeIf { it >= 0 } ?: 0
+        }
+        stepChips.forEachIndexed { index, chip ->
+            val state = when {
+                status == "success" -> StepState.DONE
+                status == "failed" && index == current -> StepState.FAILED
+                status == "failed" && index < current -> StepState.DONE
+                index < current -> StepState.DONE
+                index == current -> StepState.ACTIVE
+                else -> StepState.PENDING
+            }
+            styleStepChip(chip, state)
+        }
+    }
+
+    private fun copyLog() {
+        val text = logText.text?.toString().orEmpty()
+        if (text.isBlank() || text == "(chưa có log)") {
+            Toast.makeText(this, "Chưa có log để chép", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("build-log", text))
+        Toast.makeText(this, "Đã chép log vào bộ nhớ tạm", Toast.LENGTH_SHORT).show()
+    }
+
+    // ------------------------------------------------------------------
+    // Lịch sử build gần đây
+    // ------------------------------------------------------------------
+
+    private fun loadHistory() {
+        val url = serverUrl
+        if (url.isBlank()) return
+        try {
+            io.execute {
+                try {
+                    val jobs = BuildJarApi.listJobs(url)
+                    mainHandler.post {
+                        if (isDestroyed || isFinishing) return@post
+                        // Bỏ qua nếu người dùng vừa đổi máy chủ trong lúc tải.
+                        if (serverUrl != url) return@post
+                        renderHistory(jobs)
+                    }
+                } catch (e: Exception) {
+                    // Không lấy được lịch sử (máy chủ chưa chạy...) — giữ nguyên UI.
+                }
+            }
+        } catch (e: Exception) {
+            // Executor đã tắt — bỏ qua.
+        }
+    }
+
+    private fun renderHistory(jobs: List<JobSummary>) {
+        historyContainer.removeAllViews()
+        historyEmptyText.visibility = if (jobs.isEmpty()) View.VISIBLE else View.GONE
+        for (job in jobs) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(0xFFF9FAFB.toInt())
+                    setStroke(dp(1), 0xFFE5E7EB.toInt())
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val nameView = TextView(this).apply {
+                text = job.fileName
+                textSize = 14f
+                setTextColor(COLOR_DARK)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+            val meta = StringBuilder()
+            job.buildType?.let { meta.append(it) }
+            job.jarName?.let {
+                if (meta.isNotEmpty()) meta.append(" · ")
+                meta.append("$it (${formatBytes(job.jarSize)})")
+            }
+            job.buildDuration?.let {
+                if (meta.isNotEmpty()) meta.append(" · ")
+                meta.append(formatDuration(it))
+            }
+            job.createdAt?.let {
+                if (meta.isNotEmpty()) meta.append(" · ")
+                meta.append(formatDateTime(it))
+            }
+            val metaView = TextView(this).apply {
+                text = meta.toString()
+                textSize = 12f
+                setTextColor(COLOR_GRAY)
+            }
+            texts.addView(nameView)
+            if (meta.isNotEmpty()) texts.addView(metaView)
+            row.addView(texts)
+
+            val chip = TextView(this).apply {
+                text = job.statusLabel
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                val (bg, fg) = when (job.status) {
+                    "success" -> 0xFFDCFCE7.toInt() to 0xFF15803D.toInt()
+                    "failed" -> 0xFFFEE2E2.toInt() to 0xFFB91C1C.toInt()
+                    else -> 0xFFE0E7FF.toInt() to 0xFF4338CA.toInt()
+                }
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(999).toFloat()
+                    setColor(bg)
+                }
+                setTextColor(fg)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = dp(8) }
+            }
+            row.addView(chip)
+
+            if (job.status == "success" && !job.jarName.isNullOrEmpty()) {
+                val dl = TextView(this).apply {
+                    text = "⬇ JAR"
+                    textSize = 13f
+                    setTextColor(COLOR_PRIMARY)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding(dp(10), dp(6), dp(2), dp(6))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    setOnClickListener {
+                        enqueueDownload(
+                            BuildJarApi.jarUrl(serverUrl, job.id),
+                            job.jarName ?: "plugin.jar"
+                        )
+                    }
+                }
+                row.addView(dl)
+            }
+
+            row.setOnClickListener { openJob(job.id) }
+            historyContainer.addView(row)
+        }
+    }
+
+    /** Mở 1 job (mới hoặc cũ trong lịch sử) để xem trạng thái/log và tải kết quả. */
+    private fun openJob(jobId: String) {
+        if (jobId == currentJobId && lastSnapshot != null) return
+        stopPolling()
+        currentJobId = jobId
+        prefs.edit().putString(KEY_LAST_JOB_ID, jobId).apply()
+        progressBar.visibility = View.VISIBLE
+        statusText.text = "Đang tải thông tin lần build…"
+        statusText.setTextColor(COLOR_DARK)
+        scrollView.post { scrollView.scrollTo(0, 0) }
+        try {
+            io.execute {
+                try {
+                    val snap = BuildJarApi.getJob(serverUrl, jobId)
+                    mainHandler.post {
+                        if (isDestroyed || isFinishing) return@post
+                        if (currentJobId != jobId) return@post
+                        renderSnapshot(snap)
+                        if (snap.status != "success" && snap.status != "failed") {
+                            startPolling()
+                        }
+                    }
+                } catch (e: Exception) {
+                    mainHandler.post {
+                        if (isDestroyed || isFinishing) return@post
+                        if (currentJobId != jobId) return@post
+                        showFailure("Không mở được lần build này: ${e.message}")
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            progressBar.visibility = View.GONE
+        }
     }
 
     // ------------------------------------------------------------------
@@ -438,6 +732,7 @@ class MainActivity : AppCompatActivity() {
         buildBtn.isEnabled = false
         pickFileBtn.isEnabled = true
         progressBar.visibility = View.GONE
+        stepsRow.visibility = View.GONE
         statusText.text = "Sẵn sàng — chọn file ZIP để bắt đầu."
         statusText.setTextColor(COLOR_DARK)
         jobInfoText.visibility = View.GONE
@@ -453,6 +748,7 @@ class MainActivity : AppCompatActivity() {
         stopPolling()
         lastSnapshot = null
         progressBar.visibility = View.GONE
+        stepsRow.visibility = View.GONE
         statusText.text = "Sẵn sàng — chọn file ZIP để bắt đầu."
         statusText.setTextColor(COLOR_DARK)
         jobInfoText.visibility = View.GONE
@@ -467,6 +763,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showFailure(message: String) {
         progressBar.visibility = View.GONE
+        stepsRow.visibility = View.GONE
         statusText.text = "❌ Thất bại"
         statusText.setTextColor(COLOR_RED)
         errorText.text = message
@@ -549,6 +846,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun formatDateTime(epochSeconds: Double): String {
+        val fmt = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("vi", "VN"))
+        return fmt.format(Date((epochSeconds * 1000).toLong()))
+    }
+
     private fun formatDuration(sec: Double): String {
         return if (sec < 60) {
             String.format(Locale.US, "%.1f giây", sec)
@@ -581,5 +886,6 @@ class MainActivity : AppCompatActivity() {
         private val COLOR_GRAY = android.graphics.Color.parseColor("#6B7280")
         private val COLOR_GREEN = android.graphics.Color.parseColor("#15803D")
         private val COLOR_RED = android.graphics.Color.parseColor("#B91C1C")
+        private val COLOR_PRIMARY = android.graphics.Color.parseColor("#4F46E5")
     }
 }

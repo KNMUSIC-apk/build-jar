@@ -66,30 +66,60 @@ def run_build(cmd: list[str], workspace: Path, log_path: Path) -> int:
     return proc.returncode
 
 
-def collect_sources(workspace: Path, max_chars: int = MAX_SOURCE_CHARS) -> str:
-    """Gom source text để gửi cho AI (có giới hạn tổng kích thước)."""
-    parts: list[str] = []
-    total = 0
+def collect_sources(
+    workspace: Path,
+    max_chars: int = MAX_SOURCE_CHARS,
+    priority: list[str] | None = None,
+) -> str:
+    """Gom source text để gửi cho AI (có giới hạn tổng kích thước).
+
+    Các file trong `priority` (thường là file mà javac báo lỗi) được đưa lên đầu
+    để không bị cắt mất khi chạm giới hạn.
+    """
+    priority_set = set(priority or [])
+    candidates: list[Path] = []
     for dirpath, dirs, files in os.walk(workspace):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for fn in sorted(files):
             path = Path(dirpath) / fn
-            if path.suffix.lower() not in TEXT_SUFFIXES:
-                continue
-            try:
-                text = path.read_text(encoding="utf-8")
-            except (UnicodeDecodeError, OSError):
-                continue
-            rel = path.relative_to(workspace).as_posix()
-            chunk = f"\n===== FILE: {rel} =====\n{text}"
-            if total + len(chunk) > max_chars:
-                remaining = max_chars - total
-                if remaining > 500:
-                    parts.append(chunk[:remaining])
-                return "".join(parts)
-            parts.append(chunk)
-            total += len(chunk)
+            if path.suffix.lower() in TEXT_SUFFIXES:
+                candidates.append(path)
+    candidates.sort(
+        key=lambda p: (
+            0 if p.relative_to(workspace).as_posix() in priority_set else 1,
+            p.relative_to(workspace).as_posix(),
+        )
+    )
+
+    parts: list[str] = []
+    total = 0
+    for path in candidates:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        rel = path.relative_to(workspace).as_posix()
+        chunk = f"\n===== FILE: {rel} =====\n{text}"
+        if total + len(chunk) > max_chars:
+            remaining = max_chars - total
+            if remaining > 500:
+                parts.append(chunk[:remaining])
+            return "".join(parts)
+        parts.append(chunk)
+        total += len(chunk)
     return "".join(parts)
+
+
+def priority_files_from_log(workspace: Path, log_text: str) -> list[str]:
+    """Danh sách file tương đối xuất hiện trong dòng lỗi [ERROR] của javac."""
+    seen: list[str] = []
+    for m in re.finditer(r"\[ERROR\]\s*(\S+?\.java)", log_text):
+        reported = m.group(1)
+        idx = reported.find("src/")
+        rel = reported[idx:] if idx >= 0 else reported
+        if rel not in seen:
+            seen.append(rel)
+    return seen
 
 
 def call_ai(base_url: str, api_key: str, model: str, prompt: str, timeout: int = 240) -> str:
@@ -278,7 +308,10 @@ def _split_top_level_args(text: str) -> list[str]:
 
 _RUN_TASK_TIMER_ASSIGN_RE = re.compile(
     r"^(?P<indent>[ \t]*)(?P<lhs>[A-Za-z_][\w.]*)\s*=\s*"
-    r"Bukkit\.getScheduler\(\)\.runTaskTimer\((?P<args>.*)\)\s*;[ \t]*$"
+    # sched nhận mọi dạng kết thúc bằng .getScheduler():
+    # Bukkit.getScheduler() / plugin.getServer().getScheduler() / getScheduler()...
+    r"(?P<sched>[\w.()\[\]]+?\.getScheduler\(\))\."
+    r"(?P<method>runTaskTimer|runTaskLater|runTask)\((?P<args>.*)\)\s*;[ \t]*$"
 )
 
 
@@ -301,7 +334,11 @@ def fix_run_task_timer_line(line: str) -> str | None:
     if not m:
         return None
     args = _split_top_level_args(m.group("args"))
-    if len(args) != 4:
+    # runTaskTimer(plugin, runnable, delay, period) = 4
+    # runTaskLater(plugin, runnable, delay)          = 3
+    # runTask(plugin, runnable)                      = 2
+    expected = {"runTaskTimer": 4, "runTaskLater": 3, "runTask": 2}[m.group("method")]
+    if len(args) != expected:
         return None
     lm = re.match(r"^([A-Za-z_]\w*)\s*->\s*(.+)$", args[1], re.S)
     if not lm:
@@ -310,11 +347,14 @@ def fix_run_task_timer_line(line: str) -> str | None:
     if body.startswith("{"):
         return None
     indent, lhs = m.group("indent"), m.group("lhs")
+    sched, method = m.group("sched"), m.group("method")
+    tail = ", ".join(args[2:])
+    suffix = f", {tail}" if tail else ""
     return (
-        f"{indent}Bukkit.getScheduler().runTaskTimer({args[0]}, {param} -> {{\n"
+        f"{indent}{sched}.{method}({args[0]}, {param} -> {{\n"
         f"{indent}    {lhs} = {param};\n"
         f"{indent}    {body}\n"
-        f"{indent}}}, {args[2]}, {args[3]});"
+        f"{indent}}}{suffix});"
     )
 
 
@@ -359,8 +399,96 @@ def fix_from_compiler_errors(workspace: Path, log_text: str) -> list[str]:
     return fixes
 
 
+def _major_from_version_text(v: str) -> int | None:
+    v = (v or "").strip()
+    m = re.match(r"1\.(\d+)", v) or re.match(r"(\d+)", v)
+    return int(m.group(1)) if m else None
+
+
+def _detect_jdk_from_pom(workspace: Path) -> int | None:
+    pom = workspace / "pom.xml"
+    if not pom.is_file():
+        return None
+    try:
+        text = pom.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+    versions: list[int] = []
+    for tag in (
+        "maven.compiler.release",
+        "java.version",
+        "maven.compiler.source",
+        "maven.compiler.target",
+    ):
+        m = re.search(
+            rf"<{re.escape(tag)}>\s*([^<]+?)\s*</{re.escape(tag)}>", text
+        )
+        if m:
+            major = _major_from_version_text(m.group(1))
+            if major:
+                versions.append(major)
+    for m in re.finditer(r"<release>\s*(\d+)\s*</release>", text):
+        versions.append(int(m.group(1)))
+    if versions:
+        return max(versions)
+
+    # Đoán theo phiên bản paper-api.
+    m = re.search(r"paper-api.*?<version>\s*([\d.]+)", text, re.S)
+    if m:
+        parts = m.group(1).split(".")
+        try:
+            major = int(parts[0])
+            minor = int(parts[1]) if len(parts) > 1 else 0
+        except ValueError:
+            return None
+        return 21 if (major, minor) >= (1, 21) else 17
+    return None
+
+
+def _detect_jdk_from_gradle(workspace: Path) -> int | None:
+    versions: list[int] = []
+    for name in ("build.gradle.kts", "build.gradle"):
+        f = workspace / name
+        if not f.is_file():
+            continue
+        try:
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for m in re.finditer(r"languageVersion[^0-9]*(\d+)", text):
+            versions.append(int(m.group(1)))
+        for m in re.finditer(r"JavaVersion\.VERSION_(\d+)", text):
+            versions.append(int(m.group(1)))
+        for m in re.finditer(
+            r"(?:source|target)Compatibility\s*=\s*['\"]([\d.]+)['\"]", text
+        ):
+            major = _major_from_version_text(m.group(1))
+            if major:
+                versions.append(major)
+    return max(versions) if versions else None
+
+
+def detect_jdk_version(workspace: Path) -> str:
+    """Chọn JDK phù hợp project để workflow cài đặt (17 hoặc 21).
+
+    Không rõ → "21" (mặc định hiện nay của hạ tầng build).
+    """
+    v = _detect_jdk_from_pom(workspace)
+    if v is None:
+        v = _detect_jdk_from_gradle(workspace)
+    if v is None:
+        return "21"
+    if v <= 17:
+        return "17"
+    return "21"
+
+
 def main() -> int:
     workspace = Path.cwd()
+    if "--jdk-version" in sys.argv:
+        print(detect_jdk_version(workspace))
+        return 0
     cmd = detect_build(workspace)
 
     fixed = apply_known_fixes(workspace)
@@ -432,7 +560,7 @@ def main() -> int:
             "(pom.xml / build.gradle / build.gradle.kts), and make sure "
             "plugin.yml or paper-plugin.yml from src/main/resources ends up in the JAR.\n\n"
             f"===== BUILD LOG (tail) =====\n{log_tail}\n\n"
-            f"===== SOURCES =====\n{collect_sources(workspace)}"
+            f"===== SOURCES =====\n{collect_sources(workspace, priority=priority_files_from_log(workspace, log_text))}"
         )
         print("🤖 Đang hỏi AI sửa lỗi…", flush=True)
         try:

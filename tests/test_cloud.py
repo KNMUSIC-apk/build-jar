@@ -392,3 +392,96 @@ def test_api_cloud_mode_without_token_fails_clearly(monkeypatch):
 
     assert job is not None and job["status"] == "failed"
     assert "GITHUB_TOKEN" in job["error"]
+
+
+# ----------------------------------------------------------------------
+# Nâng cấp: codemod runTaskLater/runTask + mọi dạng getScheduler(),
+# nhận diện phiên bản JDK, ưu tiên file lỗi khi thu thập source cho AI
+# ----------------------------------------------------------------------
+
+def test_fix_run_task_later_line():
+    cb = load_cloud_build()
+    line = (
+        "        this.task = Bukkit.getScheduler().runTaskLater("
+        "plugin, t -> finish(), 40L);"
+    )
+    fixed = cb.fix_run_task_timer_line(line)
+    assert fixed is not None
+    assert "this.task = t;" in fixed
+    assert "runTaskLater(plugin, t -> {" in fixed
+    assert "}, 40L);" in fixed
+
+    line2 = (
+        "        handle = plugin.getServer().getScheduler().runTask("
+        "plugin, t -> doOnce());"
+    )
+    fixed2 = cb.fix_run_task_timer_line(line2)
+    assert fixed2 is not None
+    assert "handle = t;" in fixed2
+    assert "plugin.getServer().getScheduler().runTask(plugin, t -> {" in fixed2
+    assert "});" in fixed2
+
+
+def test_detect_jdk_version_from_pom(tmp_path):
+    cb = load_cloud_build()
+    (tmp_path / "pom.xml").write_text(
+        "<project><properties><maven.compiler.release>17</maven.compiler.release>"
+        "</properties></project>"
+    )
+    assert cb.detect_jdk_version(tmp_path) == "17"
+
+    (tmp_path / "pom.xml").write_text(
+        "<project><properties><java.version>21</java.version></properties></project>"
+    )
+    assert cb.detect_jdk_version(tmp_path) == "21"
+
+
+def test_detect_jdk_version_from_paper_api(tmp_path):
+    cb = load_cloud_build()
+    (tmp_path / "pom.xml").write_text(
+        "<project><dependencies><dependency>"
+        "<groupId>io.papermc.paper</groupId><artifactId>paper-api</artifactId>"
+        "<version>1.20.6-R0.1-SNAPSHOT</version>"
+        "</dependency></dependencies></project>"
+    )
+    assert cb.detect_jdk_version(tmp_path) == "17"
+
+    (tmp_path / "pom.xml").write_text(
+        "<project><dependencies><dependency>"
+        "<groupId>io.papermc.paper</groupId><artifactId>paper-api</artifactId>"
+        "<version>1.21.4-R0.1-SNAPSHOT</version>"
+        "</dependency></dependencies></project>"
+    )
+    assert cb.detect_jdk_version(tmp_path) == "21"
+
+
+def test_detect_jdk_version_from_gradle_and_default(tmp_path):
+    cb = load_cloud_build()
+    (tmp_path / "build.gradle.kts").write_text(
+        "java { toolchain { languageVersion.set(JavaLanguageVersion.of(17)) } }\n"
+    )
+    assert cb.detect_jdk_version(tmp_path) == "17"
+    # Không khai báo gì -> mặc định 21
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert cb.detect_jdk_version(empty) == "21"
+
+
+def test_collect_sources_priority_first(tmp_path):
+    cb = load_cloud_build()
+    (tmp_path / "AAA.java").write_text("class AAA {}")
+    broken_dir = tmp_path / "src" / "main" / "java"
+    broken_dir.mkdir(parents=True)
+    broken = broken_dir / "Broken.java"
+    broken.write_text("class Broken {}")
+    log = "[ERROR] /home/runner/src/main/java/Broken.java:[1,1] boom\n"
+    priority = cb.priority_files_from_log(tmp_path, log)
+    assert priority == ["src/main/java/Broken.java"]
+
+    sources = cb.collect_sources(
+        tmp_path, max_chars=10_000, priority=priority
+    )
+    # File lỗi (dù tên đi sau AAA theo thứ tự chữ) phải đứng trước.
+    assert sources.index("FILE: src/main/java/Broken.java") < sources.index(
+        "FILE: AAA.java"
+    )

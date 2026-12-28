@@ -58,7 +58,10 @@
       <div class="log-wrap">
         <div class="log-head">
           <span>Build log</span>
-          <span id="build-info" class="build-info"></span>
+          <span class="log-head-right">
+            <span id="build-info" class="build-info"></span>
+            <button id="copy-log" class="btn btn-ghost btn-small" type="button">📋 Sao chép log</button>
+          </span>
         </div>
         <pre id="log" class="log"></pre>
       </div>
@@ -69,6 +72,16 @@
         <a id="download-log" class="btn btn-ghost" hidden>Tải log</a>
         <button id="new-build" class="btn btn-ghost" hidden>Build file mới</button>
       </div>
+    </section>
+
+    <!-- Lịch sử build gần đây -->
+    <section id="history-section" class="card">
+      <div class="history-head">
+        <h2>Lịch sử build gần đây</h2>
+        <button id="history-refresh" class="btn btn-ghost btn-small" type="button">↻ Làm mới</button>
+      </div>
+      <p id="history-empty" class="muted">Chưa có lần build nào.</p>
+      <ol id="history-list" class="history-list"></ol>
     </section>
 
     <footer class="foot">

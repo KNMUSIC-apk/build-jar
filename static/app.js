@@ -32,6 +32,10 @@ const els = {
   downloadLog: $("download-log"),
   newBuild: $("new-build"),
   maxSize: $("max-size"),
+  copyLog: $("copy-log"),
+  historyList: $("history-list"),
+  historyEmpty: $("history-empty"),
+  historyRefresh: $("history-refresh"),
 };
 
 let currentJobId = null;
@@ -122,6 +126,90 @@ function renderSnapshot(job) {
   els.downloadLog.hidden = !finished;
   if (finished) els.downloadLog.href = `/api/jobs/${job.id}/log`;
   els.newBuild.hidden = !finished;
+
+  if (finished) loadHistory();
+}
+
+/* --- Lịch sử build gần đây --- */
+function statusChipClass(status) {
+  if (status === "success") return "chip ok";
+  if (status === "failed") return "chip err";
+  return "chip run";
+}
+
+async function loadHistory() {
+  if (!els.historyList) return;
+  try {
+    const res = await fetch("/api/jobs?limit=20");
+    if (!res.ok) return;
+    const jobs = await res.json();
+    els.historyList.innerHTML = "";
+    els.historyEmpty.hidden = jobs.length > 0;
+    for (const job of jobs) {
+      const li = document.createElement("li");
+      li.className = "history-item";
+      li.title = "Nhấn để xem chi tiết lần build này";
+
+      const name = document.createElement("span");
+      name.className = "h-name";
+      name.textContent = job.original_filename || job.id;
+
+      const chip = document.createElement("span");
+      chip.className = statusChipClass(job.status);
+      chip.textContent = job.status_label || job.status;
+
+      const meta = document.createElement("span");
+      meta.className = "h-meta";
+      const parts = [];
+      if (job.build_type) parts.push(job.build_type);
+      if (job.jar_name) parts.push(job.jar_name + " (" + formatBytes(job.jar_size) + ")");
+      if (job.build_duration != null) parts.push(formatDuration(job.build_duration));
+      if (job.created_at) parts.push(new Date(job.created_at).toLocaleString("vi-VN"));
+      meta.textContent = parts.join(" · ");
+
+      const actions = document.createElement("span");
+      actions.className = "h-actions";
+      if (job.status === "success") {
+        const a = document.createElement("a");
+        a.href = `/api/jobs/${job.id}/jar`;
+        a.textContent = "Tải JAR ⬇";
+        a.addEventListener("click", (e) => e.stopPropagation());
+        actions.appendChild(a);
+      }
+      if (job.status === "success" || job.status === "failed") {
+        const a = document.createElement("a");
+        a.href = `/api/jobs/${job.id}/log`;
+        a.textContent = "Xem log";
+        a.style.marginLeft = "10px";
+        a.addEventListener("click", (e) => e.stopPropagation());
+        actions.appendChild(a);
+      }
+
+      li.append(name, chip, meta, actions);
+      li.addEventListener("click", () => viewJob(job.id));
+      els.historyList.appendChild(li);
+    }
+  } catch (_) {}
+}
+
+async function viewJob(jobId) {
+  currentJobId = jobId;
+  localStorage.setItem(JOB_KEY, jobId);
+  els.uploadSection.hidden = true;
+  els.resultSection.hidden = false;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  closeStream();
+  try {
+    const res = await fetch(`/api/jobs/${jobId}`);
+    if (!res.ok) throw new Error("not found");
+    const job = await res.json();
+    renderSnapshot(job);
+    if (job.status !== "success" && job.status !== "failed") {
+      connectStream(jobId);
+    }
+  } catch (_) {
+    localStorage.removeItem(JOB_KEY);
+  }
 }
 
 function closeStream() {
@@ -269,6 +357,23 @@ els.newBuild.addEventListener("click", () => {
   els.buildInfo.textContent = "";
 });
 
+/* --- Sao chép log / làm mới lịch sử --- */
+if (els.copyLog) {
+  els.copyLog.addEventListener("click", async () => {
+    const text = els.log.textContent || "";
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      const old = els.copyLog.textContent;
+      els.copyLog.textContent = "✓ Đã chép";
+      setTimeout(() => (els.copyLog.textContent = old), 1500);
+    } catch (_) {}
+  });
+}
+if (els.historyRefresh) {
+  els.historyRefresh.addEventListener("click", loadHistory);
+}
+
 /* --- Khởi tạo: hiển thị giới hạn upload + khôi phục job sau refresh --- */
 (async function init() {
   try {
@@ -298,4 +403,6 @@ els.newBuild.addEventListener("click", () => {
       els.uploadSection.hidden = false;
     }
   }
+
+  loadHistory();
 })();

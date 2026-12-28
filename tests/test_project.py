@@ -60,3 +60,36 @@ def test_multiple_plugin_projects_ambiguous(tmp_path):
         write(tmp_path / name / "src/main/resources/plugin.yml")
     with pytest.raises(ValueError, match="nhiều project plugin"):
         detect_project(str(tmp_path))
+
+
+def test_maven_two_levels_deep(tmp_path):
+    proj = tmp_path / "group" / "plugin"
+    write(proj / "pom.xml")
+    write(proj / "src/main/resources/plugin.yml")
+    info = detect_project(str(tmp_path))
+    assert info.build_type == "maven"
+    assert info.root == str(proj)
+
+
+def test_gradle_two_levels_deep(tmp_path):
+    proj = tmp_path / "libs" / "cool"
+    write(proj / "build.gradle.kts")
+    write(proj / "src/main/resources/paper-plugin.yml")
+    info = detect_project(str(tmp_path))
+    assert info.build_type == "gradle"
+    assert info.root == str(proj)
+
+
+def test_three_levels_deep_not_found(tmp_path):
+    proj = tmp_path / "a" / "b" / "c"
+    write(proj / "pom.xml")
+    write(proj / "src/main/resources/plugin.yml")
+    with pytest.raises(ValueError, match="Không tìm thấy file build"):
+        detect_project(str(tmp_path))
+
+
+def test_skips_build_output_dirs(tmp_path):
+    # pom.xml nằm trong target/ không được tính là project.
+    write(tmp_path / "target" / "pom.xml")
+    with pytest.raises(ValueError, match="Không tìm thấy file build"):
+        detect_project(str(tmp_path))

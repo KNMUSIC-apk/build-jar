@@ -65,6 +65,14 @@
             android:text="Chưa kiểm tra kết nối"
             android:textSize="13sp" />
 
+        <TextView
+            android:id="@+id/github_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
@@ -112,6 +120,15 @@
             android:textSize="16sp"
             android:textStyle="bold" />
 
+        <!-- Thanh bước tiến trình (chip được tạo trong MainActivity) -->
+        <LinearLayout
+            android:id="@+id/steps_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/job_info_text"
             android:layout_width="match_parent"
@@ -132,13 +149,27 @@
             android:visibility="gone" />
 
         <!-- Log -->
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Log build"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Log build"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/copy_log_btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="📋 Chép log" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/log_text"
@@ -178,6 +209,51 @@
             android:layout_marginTop="8dp"
             android:text="Build file mới"
             android:visibility="gone" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="20dp"
+            android:layout_marginBottom="10dp"
+            android:background="#E5E7EB" />
+
+        <!-- Lịch sử build gần đây (dòng được tạo trong MainActivity) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="🕘 Lịch sử build gần đây"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/history_refresh_btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="↻ Làm mới" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/history_empty_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Chưa có lần build nào."
+            android:textColor="#6B7280"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:id="@+id/history_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical" />
 
     </LinearLayout>
 
