@@ -284,7 +284,8 @@ def test_fix_run_task_timer_line_indicator():
     fixed = cb.fix_run_task_timer_line(line)
     assert fixed is not None
     assert "s.countdown = task;" in fixed
-    assert "tickWarmup(s)" in fixed
+    # Thân lambda trong block phải có dấu ; — thiếu là lỗi "';' expected".
+    assert "tickWarmup(s);" in fixed
     assert "s.countdown = Bukkit" not in fixed
 
     # Không khớp pattern -> giữ nguyên (None)
@@ -340,7 +341,9 @@ def test_apply_known_fixes_covers_run_task_timer(tmp_path):
     )
     changed = cb.apply_known_fixes(tmp_path)
     assert changed == ["src/main/java/com/example/Svc.java"]
-    assert "s.countdown = task;" in f.read_text()
+    content = f.read_text()
+    assert "s.countdown = task;" in content
+    assert "tick(s);" in content
 
 
 def test_build_plugin_workflow_yaml():
@@ -408,6 +411,7 @@ def test_fix_run_task_later_line():
     fixed = cb.fix_run_task_timer_line(line)
     assert fixed is not None
     assert "this.task = t;" in fixed
+    assert "finish();" in fixed
     assert "runTaskLater(plugin, t -> {" in fixed
     assert "}, 40L);" in fixed
 

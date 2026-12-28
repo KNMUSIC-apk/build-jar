@@ -346,6 +346,10 @@ def fix_run_task_timer_line(line: str) -> str | None:
     param, body = lm.group(1), lm.group(2).strip()
     if body.startswith("{"):
         return None
+    # Thân lambda dạng biểu thức (vd `tick(s)`) khi chuyển sang block `{ ... }`
+    # phải thành câu lệnh hoàn chỉnh — thiếu `;` sẽ lỗi biên dịch ';' expected.
+    if not body.endswith(";"):
+        body += ";"
     indent, lhs = m.group("indent"), m.group("lhs")
     sched, method = m.group("sched"), m.group("method")
     tail = ", ".join(args[2:])
