@@ -196,7 +196,11 @@ public final class RtpService {
         if (settings.teleport().successParticles()) {
             effects.warmup(player, player.getLocation(), warmup * 20);
         }
-        s.countdown = Bukkit.getScheduler().runTaskTimer(plugin, task -> tickWarmup(s), 20L, 20L);
+        // Paper 1.21.4: runTaskTimer(Consumer) trả void — giữ handle qua tham số task.
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            s.countdown = task;
+            tickWarmup(s);
+        }, 20L, 20L);
     }
 
     private void tickWarmup(Session s) {
