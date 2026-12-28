@@ -18,8 +18,8 @@ android {
         applicationId = "com.knmusic.buildjar"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.1.0"
+        versionCode = 6
+        versionName = "2.2.1"
         buildConfigField("String", "CLOUD_SERVER_URL", "\"$cloudServerUrl\"")
     }
 

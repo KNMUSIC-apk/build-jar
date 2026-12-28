@@ -66,30 +66,60 @@ def run_build(cmd: list[str], workspace: Path, log_path: Path) -> int:
     return proc.returncode
 
 
-def collect_sources(workspace: Path, max_chars: int = MAX_SOURCE_CHARS) -> str:
-    """Gom source text để gửi cho AI (có giới hạn tổng kích thước)."""
-    parts: list[str] = []
-    total = 0
+def collect_sources(
+    workspace: Path,
+    max_chars: int = MAX_SOURCE_CHARS,
+    priority: list[str] | None = None,
+) -> str:
+    """Gom source text để gửi cho AI (có giới hạn tổng kích thước).
+
+    Các file trong `priority` (thường là file mà javac báo lỗi) được đưa lên đầu
+    để không bị cắt mất khi chạm giới hạn.
+    """
+    priority_set = set(priority or [])
+    candidates: list[Path] = []
     for dirpath, dirs, files in os.walk(workspace):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for fn in sorted(files):
             path = Path(dirpath) / fn
-            if path.suffix.lower() not in TEXT_SUFFIXES:
-                continue
-            try:
-                text = path.read_text(encoding="utf-8")
-            except (UnicodeDecodeError, OSError):
-                continue
-            rel = path.relative_to(workspace).as_posix()
-            chunk = f"\n===== FILE: {rel} =====\n{text}"
-            if total + len(chunk) > max_chars:
-                remaining = max_chars - total
-                if remaining > 500:
-                    parts.append(chunk[:remaining])
-                return "".join(parts)
-            parts.append(chunk)
-            total += len(chunk)
+            if path.suffix.lower() in TEXT_SUFFIXES:
+                candidates.append(path)
+    candidates.sort(
+        key=lambda p: (
+            0 if p.relative_to(workspace).as_posix() in priority_set else 1,
+            p.relative_to(workspace).as_posix(),
+        )
+    )
+
+    parts: list[str] = []
+    total = 0
+    for path in candidates:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        rel = path.relative_to(workspace).as_posix()
+        chunk = f"\n===== FILE: {rel} =====\n{text}"
+        if total + len(chunk) > max_chars:
+            remaining = max_chars - total
+            if remaining > 500:
+                parts.append(chunk[:remaining])
+            return "".join(parts)
+        parts.append(chunk)
+        total += len(chunk)
     return "".join(parts)
+
+
+def priority_files_from_log(workspace: Path, log_text: str) -> list[str]:
+    """Danh sách file tương đối xuất hiện trong dòng lỗi [ERROR] của javac."""
+    seen: list[str] = []
+    for m in re.finditer(r"\[ERROR\]\s*(\S+?\.java)", log_text):
+        reported = m.group(1)
+        idx = reported.find("src/")
+        rel = reported[idx:] if idx >= 0 else reported
+        if rel not in seen:
+            seen.append(rel)
+    return seen
 
 
 def call_ai(base_url: str, api_key: str, model: str, prompt: str, timeout: int = 240) -> str:
@@ -196,9 +226,278 @@ def collect_jars(workspace: Path) -> list[Path]:
     return jars
 
 
+KNOWN_IMPORT_FIXES = [
+    # Adventure 4.14+: Placeholder chuyển từ package minimessage sang tag.resolver.
+    (
+        "import net.kyori.adventure.text.minimessage.Placeholder;",
+        "import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;",
+    ),
+]
+
+
+def apply_known_fixes(workspace: Path) -> list[str]:
+    """Áp dụng các sửa đổi tương thích API đã biết trước khi build (codemod nhỏ)."""
+    changed: list[str] = []
+    for path in sorted(workspace.rglob("*.java")):
+        rel = path.relative_to(workspace)
+        if any(part in SKIP_DIRS for part in rel.parts):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        new_text = text
+        for old, new in KNOWN_IMPORT_FIXES:
+            new_text = new_text.replace(old, new)
+        new_lines: list[str] = []
+        for ln in new_text.split("\n"):
+            fixed_line = fix_run_task_timer_line(ln)
+            new_lines.append(fixed_line if fixed_line is not None else ln)
+        new_text = "\n".join(new_lines)
+        if new_text != text:
+            path.write_text(new_text, encoding="utf-8")
+            changed.append(rel.as_posix())
+    return changed
+
+
+def _split_top_level_args(text: str) -> list[str]:
+    """Tách đối số theo dấu phẩy ở cấp cao nhất (ngoài ngoặc và chuỗi ký tự)."""
+    parts: list[str] = []
+    depth_paren = depth_brace = depth_bracket = 0
+    in_str = False
+    in_char = False
+    escaped = False
+    start = 0
+    for i, ch in enumerate(text):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and (in_str or in_char):
+            escaped = True
+            continue
+        if in_str:
+            if ch == '"':
+                in_str = False
+            continue
+        if in_char:
+            if ch == "'":
+                in_char = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "'":
+            in_char = True
+        elif ch == "(":
+            depth_paren += 1
+        elif ch == ")":
+            depth_paren -= 1
+        elif ch == "{":
+            depth_brace += 1
+        elif ch == "}":
+            depth_brace -= 1
+        elif ch == "[":
+            depth_bracket += 1
+        elif ch == "]":
+            depth_bracket -= 1
+        elif ch == "," and depth_paren == depth_brace == depth_bracket == 0:
+            parts.append(text[start:i])
+            start = i + 1
+    parts.append(text[start:])
+    return [p.strip() for p in parts]
+
+
+_RUN_TASK_TIMER_ASSIGN_RE = re.compile(
+    r"^(?P<indent>[ \t]*)(?P<lhs>[A-Za-z_][\w.]*)\s*=\s*"
+    # sched nhận mọi dạng kết thúc bằng .getScheduler():
+    # Bukkit.getScheduler() / plugin.getServer().getScheduler() / getScheduler()...
+    r"(?P<sched>[\w.()\[\]]+?\.getScheduler\(\))\."
+    r"(?P<method>runTaskTimer|runTaskLater|runTask)\((?P<args>.*)\)\s*;[ \t]*$"
+)
+
+
+def fix_run_task_timer_line(line: str) -> str | None:
+    """Sửa pattern gán kết quả runTaskTimer(Consumer) — API trả void trên Paper mới.
+
+    Biến đổi:
+        lhs = Bukkit.getScheduler().runTaskTimer(plugin, task -> body, d, p);
+    thành:
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            lhs = task;
+            body
+        }, d, p);
+
+    Cách này compile được cả khi hàm trả BukkitTask lẫn khi trả void.
+    Chỉ áp dụng khi lambda có đúng 1 tham số tên đơn và thân là một biểu
+    thức đơn. Không khớp → None (giữ nguyên code gốc).
+    """
+    m = _RUN_TASK_TIMER_ASSIGN_RE.match(line)
+    if not m:
+        return None
+    args = _split_top_level_args(m.group("args"))
+    # runTaskTimer(plugin, runnable, delay, period) = 4
+    # runTaskLater(plugin, runnable, delay)          = 3
+    # runTask(plugin, runnable)                      = 2
+    expected = {"runTaskTimer": 4, "runTaskLater": 3, "runTask": 2}[m.group("method")]
+    if len(args) != expected:
+        return None
+    lm = re.match(r"^([A-Za-z_]\w*)\s*->\s*(.+)$", args[1], re.S)
+    if not lm:
+        return None
+    param, body = lm.group(1), lm.group(2).strip()
+    if body.startswith("{"):
+        return None
+    # Thân lambda dạng biểu thức (vd `tick(s)`) khi chuyển sang block `{ ... }`
+    # phải thành câu lệnh hoàn chỉnh — thiếu `;` sẽ lỗi biên dịch ';' expected.
+    if not body.endswith(";"):
+        body += ";"
+    indent, lhs = m.group("indent"), m.group("lhs")
+    sched, method = m.group("sched"), m.group("method")
+    tail = ", ".join(args[2:])
+    suffix = f", {tail}" if tail else ""
+    return (
+        f"{indent}{sched}.{method}({args[0]}, {param} -> {{\n"
+        f"{indent}    {lhs} = {param};\n"
+        f"{indent}    {body}\n"
+        f"{indent}}}{suffix});"
+    )
+
+
+def fix_from_compiler_errors(workspace: Path, log_text: str) -> list[str]:
+    """Sửa theo đúng lỗi biên dịch trong log (chỉ các pattern đã biết, an toàn).
+
+    Trả về danh sách mô tả các sửa đổi đã áp dụng (rỗng nếu không sửa được gì).
+    """
+    fixes: list[str] = []
+
+    pattern = re.compile(
+        r"\[ERROR\]\s*(?P<file>\S+?\.java):\[(?P<line>\d+),\d+\]\s+"
+        r"incompatible types: void cannot be converted to "
+        r"org\.bukkit\.scheduler\.BukkitTask"
+    )
+    for m in pattern.finditer(log_text):
+        reported = m.group("file")
+        idx = reported.find("src/")
+        rel_path = reported[idx:] if idx >= 0 else reported
+        target = workspace / rel_path
+        if not target.is_file():
+            continue
+        try:
+            lines = target.read_text(encoding="utf-8").split("\n")
+        except (OSError, UnicodeDecodeError):
+            continue
+        lineno = int(m.group("line"))
+        for cand in range(max(0, lineno - 1), min(len(lines), lineno + 2)):
+            fixed_line = fix_run_task_timer_line(lines[cand])
+            if fixed_line is not None:
+                lines[cand] = fixed_line
+                target.write_text("\n".join(lines), encoding="utf-8")
+                fixes.append(
+                    f"{rel_path}:{lineno} runTaskTimer void -> capture task"
+                )
+                break
+
+    if "class Placeholder" in log_text and "net.kyori.adventure.text.minimessage" in log_text:
+        for changed in apply_known_fixes(workspace):
+            fixes.append(f"{changed} Placeholder import")
+
+    return fixes
+
+
+def _major_from_version_text(v: str) -> int | None:
+    v = (v or "").strip()
+    m = re.match(r"1\.(\d+)", v) or re.match(r"(\d+)", v)
+    return int(m.group(1)) if m else None
+
+
+def _detect_jdk_from_pom(workspace: Path) -> int | None:
+    pom = workspace / "pom.xml"
+    if not pom.is_file():
+        return None
+    try:
+        text = pom.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+    versions: list[int] = []
+    for tag in (
+        "maven.compiler.release",
+        "java.version",
+        "maven.compiler.source",
+        "maven.compiler.target",
+    ):
+        m = re.search(
+            rf"<{re.escape(tag)}>\s*([^<]+?)\s*</{re.escape(tag)}>", text
+        )
+        if m:
+            major = _major_from_version_text(m.group(1))
+            if major:
+                versions.append(major)
+    for m in re.finditer(r"<release>\s*(\d+)\s*</release>", text):
+        versions.append(int(m.group(1)))
+    if versions:
+        return max(versions)
+
+    # Đoán theo phiên bản paper-api.
+    m = re.search(r"paper-api.*?<version>\s*([\d.]+)", text, re.S)
+    if m:
+        parts = m.group(1).split(".")
+        try:
+            major = int(parts[0])
+            minor = int(parts[1]) if len(parts) > 1 else 0
+        except ValueError:
+            return None
+        return 21 if (major, minor) >= (1, 21) else 17
+    return None
+
+
+def _detect_jdk_from_gradle(workspace: Path) -> int | None:
+    versions: list[int] = []
+    for name in ("build.gradle.kts", "build.gradle"):
+        f = workspace / name
+        if not f.is_file():
+            continue
+        try:
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for m in re.finditer(r"languageVersion[^0-9]*(\d+)", text):
+            versions.append(int(m.group(1)))
+        for m in re.finditer(r"JavaVersion\.VERSION_(\d+)", text):
+            versions.append(int(m.group(1)))
+        for m in re.finditer(
+            r"(?:source|target)Compatibility\s*=\s*['\"]([\d.]+)['\"]", text
+        ):
+            major = _major_from_version_text(m.group(1))
+            if major:
+                versions.append(major)
+    return max(versions) if versions else None
+
+
+def detect_jdk_version(workspace: Path) -> str:
+    """Chọn JDK phù hợp project để workflow cài đặt (17 hoặc 21).
+
+    Không rõ → "21" (mặc định hiện nay của hạ tầng build).
+    """
+    v = _detect_jdk_from_pom(workspace)
+    if v is None:
+        v = _detect_jdk_from_gradle(workspace)
+    if v is None:
+        return "21"
+    if v <= 17:
+        return "17"
+    return "21"
+
+
 def main() -> int:
     workspace = Path.cwd()
+    if "--jdk-version" in sys.argv:
+        print(detect_jdk_version(workspace))
+        return 0
     cmd = detect_build(workspace)
+
+    fixed = apply_known_fixes(workspace)
+    if fixed:
+        print(f"🔧 Codemod tương thích API đã áp dụng cho: {', '.join(fixed)}")
 
     api_key = os.environ.get("AI_API_KEY", "").strip()
     base_url = os.environ.get("AI_BASE_URL", "https://api.openai.com/v1")
@@ -208,16 +507,22 @@ def main() -> int:
     except ValueError:
         max_ai = 2
 
-    attempts = 1 + max_ai if api_key else 1
     if api_key:
         print(f"🤖 AI auto-fix bật: model={model}, tối đa {max_ai} lần sửa.")
     else:
-        print("AI auto-fix tắt (không có AI_API_KEY) — build 1 lần như thường.")
+        print(
+            "AI auto-fix tắt (không có AI_API_KEY) — vẫn tự sửa các lỗi "
+            "đã biết bằng codemod theo lỗi biên dịch."
+        )
 
     log_path = workspace / "build-output.log"
+    known_rounds_left = 3
+    ai_left = max_ai if api_key else 0
+    attempt = 0
 
-    for attempt in range(1, attempts + 1):
-        print(f"===== Build attempt {attempt}/{attempts}: {' '.join(cmd)} =====", flush=True)
+    while True:
+        attempt += 1
+        print(f"===== Build attempt {attempt}: {' '.join(cmd)} =====", flush=True)
         rc = run_build(cmd, workspace, log_path)
         if rc == 0:
             jars = collect_jars(workspace)
@@ -232,10 +537,22 @@ def main() -> int:
             return 0
 
         print(f"❌ Build attempt {attempt} thất bại (exit {rc}).")
-        if attempt >= attempts:
-            break
+        log_text = log_path.read_text(encoding="utf-8", errors="replace")
 
-        log_tail = log_path.read_text(encoding="utf-8", errors="replace")[-MAX_LOG_CHARS:]
+        # Lớp 1: sửa theo đúng lỗi biên dịch đã biết (không cần AI key).
+        if known_rounds_left > 0:
+            fixes = fix_from_compiler_errors(workspace, log_text)
+            if fixes:
+                known_rounds_left -= 1
+                print(f"🔧 Codemod theo lỗi biên dịch: {fixes}")
+                continue
+
+        # Lớp 2: AI sửa lỗi tổng quát (cần AI_API_KEY).
+        if ai_left <= 0:
+            break
+        ai_left -= 1
+
+        log_tail = log_text[-MAX_LOG_CHARS:]
         prompt = (
             "The Minecraft plugin build failed. Below is the build log tail and "
             "the project sources.\n"
@@ -247,7 +564,7 @@ def main() -> int:
             "(pom.xml / build.gradle / build.gradle.kts), and make sure "
             "plugin.yml or paper-plugin.yml from src/main/resources ends up in the JAR.\n\n"
             f"===== BUILD LOG (tail) =====\n{log_tail}\n\n"
-            f"===== SOURCES =====\n{collect_sources(workspace)}"
+            f"===== SOURCES =====\n{collect_sources(workspace, priority=priority_files_from_log(workspace, log_text))}"
         )
         print("🤖 Đang hỏi AI sửa lỗi…", flush=True)
         try:

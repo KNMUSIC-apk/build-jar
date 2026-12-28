@@ -22,6 +22,20 @@ data class JobSnapshot(
     val logText: String
 )
 
+/** Tóm tắt 1 job trong danh sách lịch sử (GET /api/jobs). */
+data class JobSummary(
+    val id: String,
+    val fileName: String,
+    val status: String,
+    val statusLabel: String,
+    val buildType: String?,
+    val jarName: String?,
+    val jarSize: Long,
+    val buildDuration: Double?,
+    val createdAt: Double?,
+    val finishedAt: Double?
+)
+
 /**
  * Client gọi API build-jar bằng HttpURLConnection thuần (không thêm thư viện ngoài).
  * Mọi hàm đều là blocking — phải gọi từ luồng nền (executor), không gọi trên UI thread.
@@ -40,12 +54,18 @@ object BuildJarApi {
         }
     }
 
-    /** POST /api/jobs (multipart, stream thẳng từ ContentResolver, không nạp hết file vào RAM). */
+    /**
+     * POST /api/jobs (multipart, stream thẳng từ ContentResolver, không nạp hết file vào RAM).
+     *
+     * @param onProgress gọi với số byte đã gửi (chỉ khi [totalBytes] > 0 mới tính % bên UI);
+     *        gọi từ luồng nền — UI hãy tự chuyển về main thread.
+     */
     fun uploadZip(
         baseUrl: String,
         resolver: ContentResolver,
         uri: Uri,
-        fileName: String
+        fileName: String,
+        onProgress: ((Long) -> Unit)? = null
     ): String {
         val boundary = "----BuildJarBoundary" + System.currentTimeMillis()
         val conn = (URL("$baseUrl/api/jobs").openConnection() as HttpURLConnection).apply {
@@ -73,7 +93,17 @@ object BuildJarApi {
                         ).toByteArray(Charsets.UTF_8)
                 )
                 out.write("Content-Type: application/zip\r\n\r\n".toByteArray(Charsets.UTF_8))
-                input.use { ins -> ins.copyTo(out) }
+                input.use { ins ->
+                    val buffer = ByteArray(64 * 1024)
+                    var sent = 0L
+                    while (true) {
+                        val n = ins.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        sent += n
+                        onProgress?.invoke(sent)
+                    }
+                }
                 out.write("\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8))
                 out.flush()
             }
@@ -130,6 +160,73 @@ object BuildJarApi {
                 buildDuration = duration,
                 logText = logs.joinToString("\n")
             )
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** GET /api/jobs — danh sách job gần đây (tóm tắt, không kèm log). */
+    fun listJobs(baseUrl: String): List<JobSummary> {
+        val conn = openGet("$baseUrl/api/jobs?limit=20", connectTimeoutMs = 10000, readTimeoutMs = 15000)
+        try {
+            val code = conn.responseCode
+            val body = readBody(conn)
+            if (code !in 200..299) {
+                throw ApiException(
+                    extractDetail(body) ?: "Không lấy được lịch sử build (mã $code)."
+                )
+            }
+            val arr = org.json.JSONArray(body)
+            val result = mutableListOf<JobSummary>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                fun optStr(key: String): String? =
+                    if (obj.isNull(key)) null else obj.optString(key).takeIf { it.isNotEmpty() }
+                fun optDouble(key: String): Double? =
+                    if (obj.isNull(key)) null else obj.optDouble(key)
+                result.add(
+                    JobSummary(
+                        id = obj.optString("id"),
+                        fileName = optStr("original_filename") ?: obj.optString("id"),
+                        status = obj.optString("status"),
+                        statusLabel = optStr("status_label") ?: obj.optString("status"),
+                        buildType = optStr("build_type"),
+                        jarName = optStr("jar_name"),
+                        jarSize = obj.optLong("jar_size", 0L),
+                        buildDuration = optDouble("build_duration"),
+                        createdAt = optDouble("created_at"),
+                        finishedAt = optDouble("finished_at")
+                    )
+                )
+            }
+            return result
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * GET /api/github-check — chẩn đoán quyền GITHUB_TOKEN của máy chủ.
+     * Trả về dòng thông báo đã định dạng sẵn, hoặc null nếu gọi lỗi.
+     */
+    fun checkGithub(baseUrl: String): String? {
+        val conn = openGet("$baseUrl/api/github-check", connectTimeoutMs = 8000, readTimeoutMs = 15000)
+        return try {
+            val code = conn.responseCode
+            val body = readBody(conn)
+            if (code !in 200..299) return null
+            val obj = JSONObject(body)
+            val ok = obj.optBoolean("ok", false)
+            val msg = obj.optString("message", "")
+            val tokenSet = obj.optBoolean("github_token_set", false)
+            val repo = obj.optString("github_repo", "")
+            when {
+                ok -> "☁ GitHub OK${if (repo.isNotEmpty()) " — repo $repo" else ""}${if (msg.isNotEmpty()) ": $msg" else ""}"
+                !tokenSet -> "☁ Máy chủ chưa cấu hình GITHUB_TOKEN — tính năng build cloud sẽ không chạy được."
+                else -> "☁ Kiểm tra GitHub có vấn đề${if (msg.isNotEmpty()) ": $msg" else ""} — hãy xem lại token/biến GITHUB_REPO trên máy chủ."
+            }
+        } catch (e: Exception) {
+            null
         } finally {
             conn.disconnect()
         }

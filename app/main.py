@@ -83,6 +83,34 @@ async def github_check():
     return result
 
 
+@app.get("/api/jobs")
+async def list_jobs(limit: int = 20):
+    """Danh sách job gần đây (tóm tắt, không kèm log) — phục vụ lịch sử trên UI."""
+    from app.models import STATUS_LABELS
+
+    limit = max(1, min(limit, 100))
+    jobs = sorted(
+        manager.jobs.values(), key=lambda j: j.created_at, reverse=True
+    )[:limit]
+    return [
+        {
+            "id": j.id,
+            "original_filename": j.original_filename,
+            "file_size": j.file_size,
+            "status": j.status,
+            "status_label": STATUS_LABELS.get(j.status, j.status),
+            "build_type": j.build_type,
+            "jar_name": j.jar_name,
+            "jar_size": j.jar_size,
+            "build_duration": j.build_duration,
+            "created_at": j.created_at,
+            "finished_at": j.finished_at,
+            "error": (j.error[:300] if j.error else ""),
+        }
+        for j in jobs
+    ]
+
+
 @app.post("/api/jobs")
 async def create_job(request: Request, file: UploadFile = File(...)):
     client_ip = request.client.host if request.client else "unknown"

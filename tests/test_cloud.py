@@ -262,6 +262,90 @@ def test_cloud_build_script_detect_and_jars(tmp_path):
     assert names == ["app.jar", "g.jar"]
 
 
+def test_cloud_build_script_known_import_fix(tmp_path):
+    cb = load_cloud_build()
+    java = tmp_path / "src/main/java/com/example"
+    java.mkdir(parents=True)
+    f = java / "Msg.java"
+    f.write_text(
+        "import net.kyori.adventure.text.minimessage.Placeholder;\nclass Msg {}\n"
+    )
+    changed = cb.apply_known_fixes(tmp_path)
+    assert changed == ["src/main/java/com/example/Msg.java"]
+    assert "tag.resolver.Placeholder" in f.read_text()
+
+
+def test_fix_run_task_timer_line_indicator():
+    cb = load_cloud_build()
+    line = (
+        "        s.countdown = Bukkit.getScheduler().runTaskTimer("
+        "plugin, task -> tickWarmup(s), 20L, 20L);"
+    )
+    fixed = cb.fix_run_task_timer_line(line)
+    assert fixed is not None
+    assert "s.countdown = task;" in fixed
+    # Thân lambda trong block phải có dấu ; — thiếu là lỗi "';' expected".
+    assert "tickWarmup(s);" in fixed
+    assert "s.countdown = Bukkit" not in fixed
+
+    # Không khớp pattern -> giữ nguyên (None)
+    assert cb.fix_run_task_timer_line("        doSomething();") is None
+    assert (
+        cb.fix_run_task_timer_line(
+            "        Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(), 20L, 20L);"
+        )
+        is None
+    )
+
+
+def test_fix_from_compiler_errors_void_bukkit_task(tmp_path):
+    cb = load_cloud_build()
+    java = tmp_path / "src/main/java/com/example"
+    java.mkdir(parents=True)
+    f = java / "Svc.java"
+    f.write_text(
+        "class Svc {\n"
+        "    void start() {\n"
+        "        s.countdown = Bukkit.getScheduler().runTaskTimer(plugin, task -> tick(s), 20L, 20L);\n"
+        "    }\n"
+        "}\n"
+    )
+    log = (
+        "[ERROR] /home/runner/work/x/src/main/java/com/example/Svc.java:[3,57] "
+        "incompatible types: void cannot be converted to "
+        "org.bukkit.scheduler.BukkitTask\n"
+    )
+    fixes = cb.fix_from_compiler_errors(tmp_path, log)
+    assert fixes and "runTaskTimer" in fixes[0]
+    content = f.read_text()
+    assert "s.countdown = task;" in content
+
+
+def test_apply_known_fixes_covers_run_task_timer(tmp_path):
+    cb = load_cloud_build()
+    java = tmp_path / "src/main/java/com/example"
+    java.mkdir(parents=True)
+    f = java / "Svc.java"
+    f.write_text(
+        "class Svc { void start() { s.countdown = Bukkit.getScheduler().runTaskTimer("
+        "plugin, task -> tick(s), 20L, 20L); } }\n"
+        # Dòng trên viết liền trên 1 dòng có cả thân hàm — codemod chỉ sửa
+        # dòng bắt đầu bằng phép gán ở đầu dòng, nên dùng bản đúng định dạng:
+    )
+    f.write_text(
+        "class Svc {\n"
+        "    void start() {\n"
+        "        s.countdown = Bukkit.getScheduler().runTaskTimer(plugin, task -> tick(s), 20L, 20L);\n"
+        "    }\n"
+        "}\n"
+    )
+    changed = cb.apply_known_fixes(tmp_path)
+    assert changed == ["src/main/java/com/example/Svc.java"]
+    content = f.read_text()
+    assert "s.countdown = task;" in content
+    assert "tick(s);" in content
+
+
 def test_build_plugin_workflow_yaml():
     import yaml
 
@@ -311,3 +395,97 @@ def test_api_cloud_mode_without_token_fails_clearly(monkeypatch):
 
     assert job is not None and job["status"] == "failed"
     assert "GITHUB_TOKEN" in job["error"]
+
+
+# ----------------------------------------------------------------------
+# Nâng cấp: codemod runTaskLater/runTask + mọi dạng getScheduler(),
+# nhận diện phiên bản JDK, ưu tiên file lỗi khi thu thập source cho AI
+# ----------------------------------------------------------------------
+
+def test_fix_run_task_later_line():
+    cb = load_cloud_build()
+    line = (
+        "        this.task = Bukkit.getScheduler().runTaskLater("
+        "plugin, t -> finish(), 40L);"
+    )
+    fixed = cb.fix_run_task_timer_line(line)
+    assert fixed is not None
+    assert "this.task = t;" in fixed
+    assert "finish();" in fixed
+    assert "runTaskLater(plugin, t -> {" in fixed
+    assert "}, 40L);" in fixed
+
+    line2 = (
+        "        handle = plugin.getServer().getScheduler().runTask("
+        "plugin, t -> doOnce());"
+    )
+    fixed2 = cb.fix_run_task_timer_line(line2)
+    assert fixed2 is not None
+    assert "handle = t;" in fixed2
+    assert "plugin.getServer().getScheduler().runTask(plugin, t -> {" in fixed2
+    assert "});" in fixed2
+
+
+def test_detect_jdk_version_from_pom(tmp_path):
+    cb = load_cloud_build()
+    (tmp_path / "pom.xml").write_text(
+        "<project><properties><maven.compiler.release>17</maven.compiler.release>"
+        "</properties></project>"
+    )
+    assert cb.detect_jdk_version(tmp_path) == "17"
+
+    (tmp_path / "pom.xml").write_text(
+        "<project><properties><java.version>21</java.version></properties></project>"
+    )
+    assert cb.detect_jdk_version(tmp_path) == "21"
+
+
+def test_detect_jdk_version_from_paper_api(tmp_path):
+    cb = load_cloud_build()
+    (tmp_path / "pom.xml").write_text(
+        "<project><dependencies><dependency>"
+        "<groupId>io.papermc.paper</groupId><artifactId>paper-api</artifactId>"
+        "<version>1.20.6-R0.1-SNAPSHOT</version>"
+        "</dependency></dependencies></project>"
+    )
+    assert cb.detect_jdk_version(tmp_path) == "17"
+
+    (tmp_path / "pom.xml").write_text(
+        "<project><dependencies><dependency>"
+        "<groupId>io.papermc.paper</groupId><artifactId>paper-api</artifactId>"
+        "<version>1.21.4-R0.1-SNAPSHOT</version>"
+        "</dependency></dependencies></project>"
+    )
+    assert cb.detect_jdk_version(tmp_path) == "21"
+
+
+def test_detect_jdk_version_from_gradle_and_default(tmp_path):
+    cb = load_cloud_build()
+    (tmp_path / "build.gradle.kts").write_text(
+        "java { toolchain { languageVersion.set(JavaLanguageVersion.of(17)) } }\n"
+    )
+    assert cb.detect_jdk_version(tmp_path) == "17"
+    # Không khai báo gì -> mặc định 21
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert cb.detect_jdk_version(empty) == "21"
+
+
+def test_collect_sources_priority_first(tmp_path):
+    cb = load_cloud_build()
+    (tmp_path / "AAA.java").write_text("class AAA {}")
+    broken_dir = tmp_path / "src" / "main" / "java"
+    broken_dir.mkdir(parents=True)
+    broken = broken_dir / "Broken.java"
+    broken.write_text("class Broken {}")
+    log = "[ERROR] /home/runner/src/main/java/Broken.java:[1,1] boom\n"
+    priority = cb.priority_files_from_log(tmp_path, log)
+    assert priority == ["src/main/java/Broken.java"]
+
+    sources = cb.collect_sources(
+        tmp_path, max_chars=10_000, priority=priority
+    )
+    # File lỗi (dù tên đi sau AAA theo thứ tự chữ) phải đứng trước.
+    assert sources.index("FILE: src/main/java/Broken.java") < sources.index(
+        "FILE: AAA.java"
+    )

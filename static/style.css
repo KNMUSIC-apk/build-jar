@@ -129,6 +129,33 @@ body {
 
 .error-line { color: var(--err); margin: 12px 0 0; font-size: 14px; }
 
+.btn-small { padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+.log-head-right { display: inline-flex; align-items: center; gap: 10px; }
+
+.muted { color: var(--muted); }
+
+/* Lịch sử build */
+.history-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.history-head h2 { font-size: 18px; margin: 0; }
+.history-list { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.history-item {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  background: var(--card-2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 12px; cursor: pointer;
+}
+.history-item:hover { border-color: var(--primary-2); }
+.history-item .h-name { font-weight: 600; word-break: break-all; flex: 1 1 200px; }
+.history-item .h-meta { color: var(--muted); font-size: 12.5px; }
+.history-item .h-actions a { color: var(--primary-2); text-decoration: none; font-size: 13px; font-weight: 600; }
+.history-item .h-actions a:hover { text-decoration: underline; }
+.chip {
+  font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+}
+.chip.ok { color: #bbf7d0; border-color: var(--ok); background: rgba(34,197,94,.12); }
+.chip.err { color: #fecaca; border-color: var(--err); background: rgba(239,68,68,.12); }
+.chip.run { color: #fff; border-color: var(--primary); background: rgba(99,102,241,.18); }
+
 .foot { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 8px; }
 
 @media (max-width: 520px) {

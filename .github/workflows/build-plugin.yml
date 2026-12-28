@@ -42,11 +42,18 @@ jobs:
       - name: Checkout source plugin
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      - name: Chọn JDK theo project (17 cho plugin cũ, 21 cho plugin mới)
+        id: jdk
+        run: |
+          JDK_VERSION=$(python3 scripts/cloud_build.py --jdk-version)
+          echo "version=$JDK_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Dùng JDK $JDK_VERSION cho project này"
+
+      - name: Set up JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: ${{ steps.jdk.outputs.version }}
 
       - name: Set up Maven
         uses: stCarolas/setup-maven@v4.1
@@ -60,6 +67,21 @@ jobs:
 
       - name: Build plugin (kèm AI tự sửa lỗi nếu có cấu hình)
         run: python3 scripts/cloud_build.py
+
+      # Khi build fail, in phần lõi sai ra log của run (thay vì chìm giữa
+      # hàng trăm dòng log Maven) — giúp nhìn đúng lỗi ngay trên GitHub.
+      - name: Báo cáo lỗi build (khi thất bại)
+        if: failure()
+        run: |
+          echo "::group::Lỗi biên dịch (trích từ build-output.log)"
+          if [ -f build-output.log ]; then
+            grep -E "\[ERROR\]|\[WARNING\]|BUILD (SUCCESS|FAILURE)" build-output.log | head -n 100 || true
+            echo "... (log đầy đủ nằm ở artifact plugin-jar ở các run thành công,"
+            echo "    hoặc trong log của job build-jar khi tải JAR/log)"
+          else
+            echo "(không tìm thấy build-output.log)"
+          fi
+          echo "::endgroup::"
 
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4

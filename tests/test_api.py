@@ -130,3 +130,30 @@ def test_rate_limit_when_enabled(client, monkeypatch):
     r = client.post("/api/jobs", files={"file": ("x.zip", io.BytesIO(data), "application/zip")})
     assert r.status_code == 429
     main_module._upload_log.clear()
+
+
+def test_list_jobs_endpoint(client):
+    data = zip_bytes({"README.txt": "hi"})
+    r = client.post(
+        "/api/jobs",
+        files={"file": ("hist.zip", io.BytesIO(data), "application/zip")},
+    )
+    assert r.status_code == 200, r.text
+    job_id = r.json()["id"]
+    job = wait_until_finished(client, job_id)
+    assert job["status"] == "failed"
+
+    r = client.get("/api/jobs?limit=5")
+    assert r.status_code == 200
+    jobs = r.json()
+    assert isinstance(jobs, list) and len(jobs) >= 1
+    entry = next((j for j in jobs if j["id"] == job_id), None)
+    assert entry is not None
+    assert entry["original_filename"] == "hist.zip"
+    assert entry["status"] == "failed"
+    assert entry["status_label"] == "Thất bại"
+    assert "log_lines" not in entry  # bản tóm tắt không kèm log
+
+    # limit bị kẹp trong [1, 100]
+    assert client.get("/api/jobs?limit=0").status_code == 200
+    assert client.get("/api/jobs?limit=9999").status_code == 200

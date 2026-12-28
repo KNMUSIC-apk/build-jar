@@ -59,11 +59,24 @@ Máy chủ (FastAPI) **không cần JDK/Maven/Gradle**. Nó chỉ làm 3 việc 
 
 Dừng ứng dụng: `docker compose down` (thêm `-v` nếu muốn xoá luôn volume dữ liệu).
 
+## JDK tự chọn theo project
+
+Trước khi build, workflow chạy `python3 scripts/cloud_build.py --jdk-version`
+để đọc khai báo trong `pom.xml` / `build.gradle` (thuộc tính compiler hoặc
+phiên bản `paper-api`) và cài đúng JDK: plugin cũ dùng **JDK 17**, plugin mới
+(Paper 1.21+) dùng **JDK 21**. Không khai báo được thì mặc định JDK 21.
+
 ## AI tự sửa lỗi trong runner (tuỳ chọn)
 
 Luồng AI diễn ra ngay trong runner: build fail → `scripts/cloud_build.py`
 gửi log lỗi + source cho LLM (chuẩn OpenAI-compatible) → AI trả patch JSON →
 áp dụng patch an toàn → build lại, tối đa `AI_MAX_ATTEMPTS` lần.
+
+Trước cả khi gọi AI, runner đã tự sửa các lỗi đã biết bằng codemod xác định
+(không cần API key): import `Placeholder` của Adventure mới, và pattern gán
+kết quả `runTaskTimer`/`runTaskLater`/`runTask` (Consumer) — API trả `void`
+trên Paper mới. Build fail vì các lỗi này sẽ được sửa theo đúng `file:dòng`
+javac báo trong log rồi build lại (tối đa 3 vòng) trước khi tới lượt AI.
 
 Vào **Settings → Secrets and variables → Actions** của repo build, thêm Secret
 `AI_API_KEY`. Tuỳ chỉnh qua Variables: `AI_BASE_URL` (mặc định
@@ -119,8 +132,10 @@ src/main/resources/plugin.yml      gradlew + gradle/ (nếu có)
                                    src/main/resources/plugin.yml
 ```
 
-- Project nằm ngay tại root ZIP **hoặc** trong đúng một thư mục con
-  (ví dụ `my-plugin/pom.xml`). Thư mục `__MACOSX` và file rác bị bỏ qua.
+- Project nằm ngay tại root ZIP, trong đúng một thư mục con
+  (ví dụ `my-plugin/pom.xml`) hoặc sâu thêm một cấp nữa
+  (ví dụ `plugins/my-plugin/pom.xml`). Thư mục `__MACOSX`, `target/`, `build/`
+  và file rác bị bỏ qua khi tìm project.
 - Plugin **Bukkit/Spigot/Paper**: có `plugin.yml` hoặc `paper-plugin.yml`.
 - Nếu ZIP có nhiều project: ứng dụng ưu tiên project có metadata plugin;
   nếu vẫn mơ hồ (nhiều project plugin) sẽ báo lỗi và liệt kê các project tìm được.
@@ -153,6 +168,7 @@ Xem `.env.example`. Các biến chính:
 | Method | Endpoint | Mô tả |
 |---|---|---|
 | `POST` | `/api/jobs` | Upload ZIP (multipart field `file`), tạo job build, trả `{id, status}` |
+| `GET` | `/api/jobs?limit=20` | Danh sách job gần đây (tóm tắt cho lịch sử trên UI: trạng thái, tên JAR, thời gian build) |
 | `GET` | `/api/jobs/{id}` | Trạng thái job kèm nhãn tiếng Việt, tên JAR, thời gian build và toàn bộ log |
 | `GET` | `/api/jobs/{id}/stream` | SSE stream: sự kiện `snapshot`, `log`, `status` theo thời gian thực |
 | `GET` | `/api/jobs/{id}/jar` | Tải JAR khi build thành công (409 nếu chưa xong/thất bại) |
@@ -181,7 +197,8 @@ Các trạng thái (tiếng Việt hiển thị trên UI): `Đang chờ` → `Đ
 - Job được lưu **trên bộ nhớ** (in-memory): restart server sẽ mất job đang chạy
   và kết quả chưa kịp tải xuống. Khuyến nghị chạy 1 instance cho nhu cầu cơ bản.
 - Chưa tích hợp sẵn đăng nhập/phân quyền — hãy đặt sau reverse proxy như trên.
-- Chỉ nhận diện project ở root ZIP hoặc một cấp thư mục con (đúng đặc tả).
+- Chỉ nhận diện project ở root ZIP hoặc tối đa hai cấp thư mục con; ZIP lồng
+  sâu hơn cần giải nén lại trước khi tải lên.
 
 ## Kiểm thử
 
