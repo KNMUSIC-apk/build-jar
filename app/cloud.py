@@ -81,6 +81,14 @@ class GitHubClient:
             resp = self._http.request(method, path, **kwargs)
         except httpx.HTTPError as e:
             raise GitHubError(f"Lỗi kết nối GitHub API: {e}") from e
+        if resp.status_code == 403:
+            raise GitHubError(
+                f"GitHub API {method} {path} trả lỗi 403: {_error_message(resp)}. "
+                "Token GitHub thiếu quyền ghi vào repo. Với fine-grained token: "
+                "chọn repo này, đặt Contents = Read and write và Actions = Read and write. "
+                "Với classic token: tick scope 'repo'. Sau khi sửa, cập nhật "
+                "GITHUB_TOKEN trên Render rồi mở /api/github-check để kiểm tra."
+            )
         if resp.status_code >= 400:
             raise GitHubError(
                 f"GitHub API {method} {path} trả lỗi {resp.status_code}: {_error_message(resp)}"
@@ -151,6 +159,80 @@ class GitHubClient:
 
     def download_job_logs_zip(self, job_id: int) -> bytes:
         return self._call("GET", f"/repos/{self.repo}/actions/jobs/{job_id}/logs").content
+
+
+def check_github_access(
+    token: str, repo: str, transport: httpx.BaseTransport | None = None
+) -> dict:
+    """Kiểm tra token GitHub có quyền cần thiết không (không trả về token)."""
+    token = (token or "").strip()
+    repo = (repo or "").strip()
+    result: dict = {
+        "token_configured": bool(token),
+        "repo": repo,
+        "ok": False,
+    }
+    if not token or not repo:
+        result["hint"] = (
+            "Cần đặt GITHUB_TOKEN và GITHUB_REPO (owner/repo) trong Environment "
+            "của service trên Render."
+        )
+        return result
+
+    client = GitHubClient(token, repo, transport=transport)
+    try:
+        repo_resp = client._http.get(f"/repos/{repo}")
+        scopes = repo_resp.headers.get("x-oauth-scopes")
+        result["token_type"] = "classic" if scopes is not None else "fine-grained"
+        if scopes is not None:
+            result["scopes"] = [s.strip() for s in scopes.split(",") if s.strip()]
+        result["repo_status"] = repo_resp.status_code
+        if repo_resp.is_success:
+            data = repo_resp.json()
+            result["private"] = data.get("private")
+            result["default_branch"] = data.get("default_branch")
+            perms = data.get("permissions") or {}
+            result["user_permissions"] = {
+                k: bool(perms.get(k))
+                for k in ("admin", "maintain", "push", "triage", "pull")
+            }
+        else:
+            result["repo_error"] = f"{repo_resp.status_code}: {_error_message(repo_resp)}"
+
+        probe = base64.b64encode(b"build-jar permission probe").decode("ascii")
+        blob_resp = client._http.post(
+            f"/repos/{repo}/git/blobs",
+            json={"content": probe, "encoding": "base64"},
+        )
+        result["contents_write"] = blob_resp.is_success
+        if not blob_resp.is_success:
+            result["contents_write_error"] = (
+                f"{blob_resp.status_code}: {_error_message(blob_resp)}"
+            )
+
+        runs_resp = client._http.get(
+            f"/repos/{repo}/actions/runs", params={"per_page": 1}
+        )
+        result["actions_read"] = runs_resp.is_success
+        if not runs_resp.is_success:
+            result["actions_read_error"] = (
+                f"{runs_resp.status_code}: {_error_message(runs_resp)}"
+            )
+
+        result["ok"] = bool(result["contents_write"] and result["actions_read"])
+        if not result["ok"]:
+            result["hint"] = (
+                "Sửa quyền token GitHub: fine-grained token cần chọn đúng repo "
+                f"{repo} với Contents = Read and write và Actions = Read and write; "
+                "classic token cần scope 'repo'. Tạo token mới dưới tài khoản sở hữu "
+                "repo, cập nhật GITHUB_TOKEN trong Environment trên Render rồi thử lại."
+            )
+        return result
+    except GitHubError as e:
+        result["error"] = str(e)
+        return result
+    finally:
+        client.close()
 
 
 def collect_push_files(project_root: str) -> list[tuple[str, Path]]:

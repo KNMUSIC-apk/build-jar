@@ -70,6 +70,19 @@ async def health():
     }
 
 
+@app.get("/api/github-check")
+async def github_check():
+    """Chẩn đoán quyền GITHUB_TOKEN (không trả về token)."""
+    from app import cloud as cloud_mod
+
+    result = await asyncio.to_thread(
+        cloud_mod.check_github_access,
+        settings.github_token,
+        settings.github_repo,
+    )
+    return result
+
+
 @app.post("/api/jobs")
 async def create_job(request: Request, file: UploadFile = File(...)):
     client_ip = request.client.host if request.client else "unknown"
