@@ -219,10 +219,144 @@ def apply_known_fixes(workspace: Path) -> list[str]:
         new_text = text
         for old, new in KNOWN_IMPORT_FIXES:
             new_text = new_text.replace(old, new)
+        new_lines: list[str] = []
+        for ln in new_text.split("\n"):
+            fixed_line = fix_run_task_timer_line(ln)
+            new_lines.append(fixed_line if fixed_line is not None else ln)
+        new_text = "\n".join(new_lines)
         if new_text != text:
             path.write_text(new_text, encoding="utf-8")
             changed.append(rel.as_posix())
     return changed
+
+
+def _split_top_level_args(text: str) -> list[str]:
+    """Tách đối số theo dấu phẩy ở cấp cao nhất (ngoài ngoặc và chuỗi ký tự)."""
+    parts: list[str] = []
+    depth_paren = depth_brace = depth_bracket = 0
+    in_str = False
+    in_char = False
+    escaped = False
+    start = 0
+    for i, ch in enumerate(text):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and (in_str or in_char):
+            escaped = True
+            continue
+        if in_str:
+            if ch == '"':
+                in_str = False
+            continue
+        if in_char:
+            if ch == "'":
+                in_char = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "'":
+            in_char = True
+        elif ch == "(":
+            depth_paren += 1
+        elif ch == ")":
+            depth_paren -= 1
+        elif ch == "{":
+            depth_brace += 1
+        elif ch == "}":
+            depth_brace -= 1
+        elif ch == "[":
+            depth_bracket += 1
+        elif ch == "]":
+            depth_bracket -= 1
+        elif ch == "," and depth_paren == depth_brace == depth_bracket == 0:
+            parts.append(text[start:i])
+            start = i + 1
+    parts.append(text[start:])
+    return [p.strip() for p in parts]
+
+
+_RUN_TASK_TIMER_ASSIGN_RE = re.compile(
+    r"^(?P<indent>[ \t]*)(?P<lhs>[A-Za-z_][\w.]*)\s*=\s*"
+    r"Bukkit\.getScheduler\(\)\.runTaskTimer\((?P<args>.*)\)\s*;[ \t]*$"
+)
+
+
+def fix_run_task_timer_line(line: str) -> str | None:
+    """Sửa pattern gán kết quả runTaskTimer(Consumer) — API trả void trên Paper mới.
+
+    Biến đổi:
+        lhs = Bukkit.getScheduler().runTaskTimer(plugin, task -> body, d, p);
+    thành:
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            lhs = task;
+            body
+        }, d, p);
+
+    Cách này compile được cả khi hàm trả BukkitTask lẫn khi trả void.
+    Chỉ áp dụng khi lambda có đúng 1 tham số tên đơn và thân là một biểu
+    thức đơn. Không khớp → None (giữ nguyên code gốc).
+    """
+    m = _RUN_TASK_TIMER_ASSIGN_RE.match(line)
+    if not m:
+        return None
+    args = _split_top_level_args(m.group("args"))
+    if len(args) != 4:
+        return None
+    lm = re.match(r"^([A-Za-z_]\w*)\s*->\s*(.+)$", args[1], re.S)
+    if not lm:
+        return None
+    param, body = lm.group(1), lm.group(2).strip()
+    if body.startswith("{"):
+        return None
+    indent, lhs = m.group("indent"), m.group("lhs")
+    return (
+        f"{indent}Bukkit.getScheduler().runTaskTimer({args[0]}, {param} -> {{\n"
+        f"{indent}    {lhs} = {param};\n"
+        f"{indent}    {body}\n"
+        f"{indent}}}, {args[2]}, {args[3]});"
+    )
+
+
+def fix_from_compiler_errors(workspace: Path, log_text: str) -> list[str]:
+    """Sửa theo đúng lỗi biên dịch trong log (chỉ các pattern đã biết, an toàn).
+
+    Trả về danh sách mô tả các sửa đổi đã áp dụng (rỗng nếu không sửa được gì).
+    """
+    fixes: list[str] = []
+
+    pattern = re.compile(
+        r"\[ERROR\]\s*(?P<file>\S+?\.java):\[(?P<line>\d+),\d+\]\s+"
+        r"incompatible types: void cannot be converted to "
+        r"org\.bukkit\.scheduler\.BukkitTask"
+    )
+    for m in pattern.finditer(log_text):
+        reported = m.group("file")
+        idx = reported.find("src/")
+        rel_path = reported[idx:] if idx >= 0 else reported
+        target = workspace / rel_path
+        if not target.is_file():
+            continue
+        try:
+            lines = target.read_text(encoding="utf-8").split("\n")
+        except (OSError, UnicodeDecodeError):
+            continue
+        lineno = int(m.group("line"))
+        for cand in range(max(0, lineno - 1), min(len(lines), lineno + 2)):
+            fixed_line = fix_run_task_timer_line(lines[cand])
+            if fixed_line is not None:
+                lines[cand] = fixed_line
+                target.write_text("\n".join(lines), encoding="utf-8")
+                fixes.append(
+                    f"{rel_path}:{lineno} runTaskTimer void -> capture task"
+                )
+                break
+
+    if "class Placeholder" in log_text and "net.kyori.adventure.text.minimessage" in log_text:
+        for changed in apply_known_fixes(workspace):
+            fixes.append(f"{changed} Placeholder import")
+
+    return fixes
 
 
 def main() -> int:
@@ -241,16 +375,22 @@ def main() -> int:
     except ValueError:
         max_ai = 2
 
-    attempts = 1 + max_ai if api_key else 1
     if api_key:
         print(f"🤖 AI auto-fix bật: model={model}, tối đa {max_ai} lần sửa.")
     else:
-        print("AI auto-fix tắt (không có AI_API_KEY) — build 1 lần như thường.")
+        print(
+            "AI auto-fix tắt (không có AI_API_KEY) — vẫn tự sửa các lỗi "
+            "đã biết bằng codemod theo lỗi biên dịch."
+        )
 
     log_path = workspace / "build-output.log"
+    known_rounds_left = 3
+    ai_left = max_ai if api_key else 0
+    attempt = 0
 
-    for attempt in range(1, attempts + 1):
-        print(f"===== Build attempt {attempt}/{attempts}: {' '.join(cmd)} =====", flush=True)
+    while True:
+        attempt += 1
+        print(f"===== Build attempt {attempt}: {' '.join(cmd)} =====", flush=True)
         rc = run_build(cmd, workspace, log_path)
         if rc == 0:
             jars = collect_jars(workspace)
@@ -265,10 +405,22 @@ def main() -> int:
             return 0
 
         print(f"❌ Build attempt {attempt} thất bại (exit {rc}).")
-        if attempt >= attempts:
-            break
+        log_text = log_path.read_text(encoding="utf-8", errors="replace")
 
-        log_tail = log_path.read_text(encoding="utf-8", errors="replace")[-MAX_LOG_CHARS:]
+        # Lớp 1: sửa theo đúng lỗi biên dịch đã biết (không cần AI key).
+        if known_rounds_left > 0:
+            fixes = fix_from_compiler_errors(workspace, log_text)
+            if fixes:
+                known_rounds_left -= 1
+                print(f"🔧 Codemod theo lỗi biên dịch: {fixes}")
+                continue
+
+        # Lớp 2: AI sửa lỗi tổng quát (cần AI_API_KEY).
+        if ai_left <= 0:
+            break
+        ai_left -= 1
+
+        log_tail = log_text[-MAX_LOG_CHARS:]
         prompt = (
             "The Minecraft plugin build failed. Below is the build log tail and "
             "the project sources.\n"

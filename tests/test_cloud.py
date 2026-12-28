@@ -276,6 +276,74 @@ def test_cloud_build_script_known_import_fix(tmp_path):
     assert "tag.resolver.Placeholder" in f.read_text()
 
 
+def test_fix_run_task_timer_line_indicator():
+    cb = load_cloud_build()
+    line = (
+        "        s.countdown = Bukkit.getScheduler().runTaskTimer("
+        "plugin, task -> tickWarmup(s), 20L, 20L);"
+    )
+    fixed = cb.fix_run_task_timer_line(line)
+    assert fixed is not None
+    assert "s.countdown = task;" in fixed
+    assert "tickWarmup(s)" in fixed
+    assert "s.countdown = Bukkit" not in fixed
+
+    # Không khớp pattern -> giữ nguyên (None)
+    assert cb.fix_run_task_timer_line("        doSomething();") is None
+    assert (
+        cb.fix_run_task_timer_line(
+            "        Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(), 20L, 20L);"
+        )
+        is None
+    )
+
+
+def test_fix_from_compiler_errors_void_bukkit_task(tmp_path):
+    cb = load_cloud_build()
+    java = tmp_path / "src/main/java/com/example"
+    java.mkdir(parents=True)
+    f = java / "Svc.java"
+    f.write_text(
+        "class Svc {\n"
+        "    void start() {\n"
+        "        s.countdown = Bukkit.getScheduler().runTaskTimer(plugin, task -> tick(s), 20L, 20L);\n"
+        "    }\n"
+        "}\n"
+    )
+    log = (
+        "[ERROR] /home/runner/work/x/src/main/java/com/example/Svc.java:[3,57] "
+        "incompatible types: void cannot be converted to "
+        "org.bukkit.scheduler.BukkitTask\n"
+    )
+    fixes = cb.fix_from_compiler_errors(tmp_path, log)
+    assert fixes and "runTaskTimer" in fixes[0]
+    content = f.read_text()
+    assert "s.countdown = task;" in content
+
+
+def test_apply_known_fixes_covers_run_task_timer(tmp_path):
+    cb = load_cloud_build()
+    java = tmp_path / "src/main/java/com/example"
+    java.mkdir(parents=True)
+    f = java / "Svc.java"
+    f.write_text(
+        "class Svc { void start() { s.countdown = Bukkit.getScheduler().runTaskTimer("
+        "plugin, task -> tick(s), 20L, 20L); } }\n"
+        # Dòng trên viết liền trên 1 dòng có cả thân hàm — codemod chỉ sửa
+        # dòng bắt đầu bằng phép gán ở đầu dòng, nên dùng bản đúng định dạng:
+    )
+    f.write_text(
+        "class Svc {\n"
+        "    void start() {\n"
+        "        s.countdown = Bukkit.getScheduler().runTaskTimer(plugin, task -> tick(s), 20L, 20L);\n"
+        "    }\n"
+        "}\n"
+    )
+    changed = cb.apply_known_fixes(tmp_path)
+    assert changed == ["src/main/java/com/example/Svc.java"]
+    assert "s.countdown = task;" in f.read_text()
+
+
 def test_build_plugin_workflow_yaml():
     import yaml
 

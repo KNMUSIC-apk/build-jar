@@ -62,6 +62,12 @@ ZIP, đẩy source lên một nhánh tạm `builds/<job-id>` trên GitHub, chờ
 [GitHub Actions](.github/workflows/build-plugin.yml) build bằng JDK 17 thật,
 rồi tải JAR về trả cho người dùng. Nhánh tạm được xoá sau khi xong.
 
+Runner tự chữa các lỗi đã biết theo từng lớp, không cần AI key: (1) codemod sửa
+sẵn trước khi build (import `Placeholder` của Adventure, pattern gán kết quả
+`runTaskTimer` trả `void` trên Paper mới); (2) build fail → đọc lỗi biên dịch
+thật trong log Maven và sửa đúng file:dòng rồi build lại (tối đa 3 vòng);
+(3) vẫn fail → AI tự sửa lỗi.
+
 Luồng AI tự sửa lỗi diễn ra ngay trong runner: build fail → `scripts/cloud_build.py`
 gửi log lỗi + source cho LLM (chuẩn OpenAI-compatible) → AI trả patch JSON →
 áp dụng patch an toàn → build lại, tối đa `AI_MAX_ATTEMPTS` lần.
