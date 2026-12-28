@@ -1,0 +1,6 @@
+# Áp dụng cho /rtp other <player> [world]
+
+default-world: "auto"          # "auto" = thế giới hiện tại của người bị RTP
+bypass:
+  cooldown: true               # bỏ hồi chiêu
+  permission: true             # bỏ kiểm tra randomtp.world.<world>

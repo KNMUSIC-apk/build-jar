@@ -1,0 +1,25 @@
+name: RandomTP
+version: '${project.version}'
+main: com.randomtp.RandomTP
+api-version: '1.21'
+folia-supported: false
+softdepend: [PlaceholderAPI, WorldGuard, GriefPrevention, LuckPerms]
+libraries:
+  - org.xerial:sqlite-jdbc:3.47.1.0
+description: Dịch chuyển ngẫu nhiên an toàn trong thế giới survival.
+permissions:
+  randomtp.use:
+    description: Dùng /rtp
+    default: true
+  randomtp.back:
+    description: Dùng /rtp back
+    default: true
+  randomtp.admin:
+    description: Lệnh quản trị /rtp other, reload, info, stats
+    default: op
+  randomtp.back.nocooldown:
+    description: Bỏ hồi chiêu của /rtp back
+    default: op
+  randomtp.bypass.cooldown:
+    description: Bỏ hồi chiêu RTP
+    default: op

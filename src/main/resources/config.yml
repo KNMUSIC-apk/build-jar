@@ -1,0 +1,108 @@
+# RandomTP - cấu hình chính. Sau khi sửa dùng /rtp reload.
+
+general:
+  prefix: "<gray>[<aqua>RTP</aqua>]</gray> "
+
+# Hành vi dịch chuyển
+teleport:
+  warmup-seconds: 3                    # mặc định khi thế giới không khai báo; 0 = dịch chuyển ngay
+  cancel-on-move: true
+  cancel-on-damage: true
+  ignored-damage-causes: [VOID, FALL]  # không hủy warmup với các nguyên nhân này
+  invulnerability-seconds: 3           # bất tử sau khi dịch chuyển
+  success-particles: true              # bật hiệu ứng khi chờ và khi đến nơi
+  success-sound: "entity.enderman.teleport"   # khóa âm thanh Minecraft (chữ thường, dấu chấm)
+  fail-sound: "block.note_block.bass"
+  respect-world-border: true
+  skip-protected-regions: true         # bỏ qua vùng WorldGuard / GriefPrevention (nếu có)
+  search:
+    attempts: 25                       # mặc định khi thế giới không khai báo
+    min-y: 60
+    max-y: 120
+    radius-padding: 2                  # cần đất rắn trong bán kính này quanh điểm
+    avoid-players-radius: 0            # 0 = tắt
+    unsafe-blocks: [LAVA, WATER, FIRE, CACTUS, MAGMA_BLOCK, POWDER_SNOW, SWEET_BERRY_BUSH]
+    unsafe-below: [LAVA, FIRE, CACTUS, MAGMA_BLOCK]
+
+# Teleport lại vị trí trước RTP
+back:
+  enabled: true
+  ttl-seconds: 60          # còn hiệu lực sau RTP; dùng một lần
+  cooldown-seconds: 0      # hồi chiêu giữa hai lần /rtp back (bỏ qua với randomtp.back.nocooldown)
+
+# Hồi chiêu RTP
+cooldown:
+  default-seconds: 300     # dùng khi thế giới không khai báo cooldown-seconds
+  tiered: true             # randomtp.cooldown.<n>: thấp nhất thắng; 0 = không hồi chiêu
+  fail-seconds: 5          # chờ sau khi tìm vị trí thất bại, chống spam sinh chunk; 0 = tắt
+
+# GUI chọn thế giới
+gui:
+  enabled: true
+  title: "<aqua>Chọn thế giới</aqua>"
+  size: 27
+  fill-empty-with: GRAY_STAINED_GLASS_PANE
+  worlds:
+    world:
+      slot: 11
+      material: GRASS_BLOCK
+      name: "<green>Overworld</green>"
+      lore: ["<gray>Click để RTP</gray>"]
+    world_nether:
+      slot: 13
+      material: NETHERRACK
+      name: "<red>Nether</red>"
+      lore: ["<gray>Click để RTP</gray>"]
+    world_the_end:
+      slot: 15
+      material: END_STONE
+      name: "<yellow>The End</yellow>"
+      lore: ["<gray>Click để RTP</gray>"]
+
+# Cấu hình từng thế giới. Thế giới không có ở đây = không RTP được.
+worlds:
+  world:
+    enabled: true
+    center-x: 0
+    center-z: 0
+    min-radius: 500
+    max-radius: 5000
+    shape: CIRCLE                # CIRCLE (vành khuyên đều diện tích) | SQUARE (vành vuông) | RING (một vành mảnh)
+    min-y: 60
+    max-y: 120
+    attempts: 25
+    cooldown-seconds: 300
+    warmup-seconds: 3
+    blocked-biomes: [OCEAN, DEEP_OCEAN, RIVER]
+    allowed-biomes: []           # rỗng = mọi biome không bị chặn
+    generate-chunks: false       # true = sinh chunk nếu chưa có
+  world_nether:
+    enabled: true
+    center-x: 0
+    center-z: 0
+    min-radius: 100
+    max-radius: 2000
+    shape: CIRCLE
+    min-y: 30
+    max-y: 120
+    attempts: 40
+    cooldown-seconds: 300
+    warmup-seconds: 3
+    blocked-biomes: []
+    allowed-biomes: []
+    generate-chunks: true
+  world_the_end:
+    enabled: false
+    center-x: 0
+    center-z: 0
+    min-radius: 500
+    max-radius: 3000
+    shape: CIRCLE
+    min-y: 40
+    max-y: 80
+    attempts: 40
+    cooldown-seconds: 600
+    warmup-seconds: 5
+    blocked-biomes: []
+    allowed-biomes: []
+    generate-chunks: true
