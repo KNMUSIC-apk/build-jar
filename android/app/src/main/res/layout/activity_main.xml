@@ -22,7 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Chọn ZIP source plugin Minecraft → máy chủ đẩy source lên GitHub, GitHub Actions compile bằng JDK 17 thật và trả JAR."
+            android:text="Chọn ZIP source plugin Minecraft → máy chủ đẩy source lên GitHub, GitHub Actions compile bằng JDK 21 thật và trả JAR."
             android:textSize="14sp" />
 
         <!-- Địa chỉ máy chủ -->

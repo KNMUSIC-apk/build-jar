@@ -48,7 +48,7 @@ App tự khôi phục job đang chạy nếu mở lại app/màn hình bị tả
 3. **Build → Build APK(s)** → file nằm tại `android/app/build/outputs/apk/debug/app-debug.apk`,
    hoặc bấm **Run** trên máy ảo/điện thoại thật.
 
-## Build bằng dòng lệnh (cần JDK 17 + Android SDK 34)
+## Build bằng dòng lệnh (cần JDK 21 + Android SDK 34)
 
 Project chưa kèm Gradle wrapper — tạo wrapper một lần bằng Gradle cài sẵn:
 

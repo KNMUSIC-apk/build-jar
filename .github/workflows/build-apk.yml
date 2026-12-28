@@ -29,11 +29,11 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       # Runner ubuntu-latest của GitHub đã có sẵn Android SDK ($ANDROID_HOME)
       # kèm cmdline-tools; chỉ cần cài thêm platform/build-tools cho compileSdk 34.

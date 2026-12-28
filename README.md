@@ -6,7 +6,7 @@ Minecraft (Bukkit/Spigot/Paper) do AI tạo trước đó. Ứng dụng tự đ�
 1. Kiểm tra và giải nén ZIP an toàn (chống Zip Slip, symlink nguy hiểm).
 2. Tìm thư mục gốc của project (ở root ZIP hoặc trong một thư mục con).
 3. Nhận diện **Maven** (`pom.xml`) hoặc **Gradle** (`build.gradle` / `build.gradle.kts`).
-4. Đẩy source lên GitHub và **build bằng GitHub Actions** (JDK 17 thật trong runner).
+4. Đẩy source lên GitHub và **build bằng GitHub Actions** (JDK 21 thật trong runner).
    Trong runner có thể bật **AI tự sửa lỗi** (xem bên dưới).
 5. Tải artifact JAR từ GitHub Actions về và **kiểm tra kỹ file JAR đầu ra**: tồn tại,
    > 0 byte, mở được như ZIP/JAR, chứa class đã compile và `plugin.yml` /
@@ -89,7 +89,7 @@ tiếp và tải JAR về máy. Việc build do GitHub Actions đảm nhiệm.
 - **Lấy APK có sẵn:** tab **Actions** trên GitHub → workflow **Build Android APK**
   → tải artifact `build-jar-app-debug-apk` → cài `app-debug.apk`.
 - **Build thủ công:** mở thư mục `android/` bằng Android Studio, hoặc
-  `gradle :app:assembleDebug` (JDK 17 + Android SDK 34). Chi tiết trong
+  `gradle :app:assembleDebug` (JDK 21 + Android SDK 34). Chi tiết trong
   [`android/README.md`](android/README.md).
 - Sau khi cài, nhập **địa chỉ máy chủ cloud** (domain `https://...` của server
   đã cấu hình `GITHUB_TOKEN`) vào trường **Địa chỉ máy chủ** ngay đầu màn hình
