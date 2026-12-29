@@ -1,0 +1,28 @@
+name: SpeedSMP
+version: '${project.version}'
+main: com.speedsmp.SpeedSMP
+api-version: '1.21'
+description: Tiện ích tăng tốc cho server survival SMP.
+softdepend: [WorldGuard, GriefPrevention, PlaceholderAPI, LuckPerms]
+permissions:
+  speedsmp.use:
+    description: Xem trạng thái và mở menu toggle
+    default: true
+  speedsmp.toggle:
+    description: Bật/tắt tính năng cho chính mình
+    default: true
+  speedsmp.treefell:
+    description: Dùng chặt cả cây
+    default: true
+  speedsmp.veinminer:
+    description: Dùng đào cả mạch quặng
+    default: true
+  speedsmp.enchant:
+    description: Dùng enchant dễ
+    default: true
+  speedsmp.bypass.protection:
+    description: Bỏ qua kiểm tra claim khi chặt cây và đào quặng
+    default: op
+  speedsmp.admin:
+    description: Lệnh quản trị SpeedSMP
+    default: op

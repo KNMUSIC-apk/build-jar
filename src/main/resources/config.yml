@@ -1,0 +1,50 @@
+# SpeedSMP - cấu hình hành vi. Sau khi sửa dùng /speedsmp reload.
+
+# Tên phụ của /speedsmp. Chỉ đọc khi bật server, đổi xong phải khởi động lại.
+# /speed có thể trùng lệnh của EssentialsX; nếu trùng thì đổi tên khác ở đây.
+command-aliases: [smpboost, speed]
+
+toggles:
+  default-enabled: true     # người chơi chưa có bản ghi thì dùng giá trị này
+  persist: true             # lưu toggle của người chơi vào plugins/SpeedSMP/data.db
+
+smelting:
+  enabled: true
+  seconds-per-item: 1       # 1 = 20 tick mỗi vật phẩm
+  apply-to: [FURNACE, SMOKER, BLAST_FURNACE]
+
+brewing:
+  enabled: true
+  ticks-per-brew: 10        # 10 tick = 0,5 giây
+
+ore-doubling:
+  enabled: true
+  base-chance: 0.25         # 25% khi không có Fortune
+  chance-per-fortune: 0.10  # +10% mỗi cấp Fortune
+  apply-to-veinminer: true
+  silk-touch-disables: true
+
+treefell:
+  enabled: true
+  require-axe: true
+  activation: ALWAYS        # ALWAYS | SNEAK (đang lén) | STAND (không lén)
+  max-blocks: 256
+  replant-sapling: true
+  fast-leaf-decay: true
+  respect-protection: true
+  require-natural-leaves: true
+  track-player-placed-logs: true
+  require-ground: true
+
+veinminer:
+  enabled: true
+  radius: 4                 # bán kính khối, tính theo hình hộp
+  max-blocks: 64
+  apply-doubling: true
+  require-pickaxe: true
+  respect-protection: true
+
+enchanting:
+  enabled: true
+  xp-cost: 5                # cấp kinh nghiệm mỗi lần enchant
+  worlds: []                # rỗng = tất cả thế giới

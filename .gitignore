@@ -1,16 +1,6 @@
-.venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.env
-work/
-dist/
-.DS_Store
-*.log
-
-# Android
-android/.gradle/
-android/build/
-android/app/build/
-android/local.properties
-*.apk
+.gradle/
+build/
+run/
+.idea/
+*.iml
+target/
