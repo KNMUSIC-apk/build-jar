@@ -55,10 +55,22 @@ jobs:
           distribution: temurin
           java-version: ${{ steps.jdk.outputs.version }}
 
+      # Việc tải Maven đôi khi bị ngắt mạng thoáng qua (ECONNRESET) — không để
+      # nó chặn cả lần build: lỗi thì dùng Maven cài sẵn trên runner, thiếu
+      # nữa mới cài qua apt. (Lỗi này từng làm fail oan job ccc43c9b.)
       - name: Set up Maven
+        continue-on-error: true
         uses: stCarolas/setup-maven@v4.1
         with:
           maven-version: 3.9.9
+
+      - name: Kiểm tra Maven
+        run: |
+          if ! command -v mvn >/dev/null 2>&1; then
+            echo "Chưa có Maven trên runner — cài qua apt..."
+            sudo apt-get update -qq && sudo apt-get install -y -qq maven
+          fi
+          mvn -v | head -n 1
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
