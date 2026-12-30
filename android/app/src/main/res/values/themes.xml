@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.BuildJar" parent="Theme.AppCompat.Light.DarkActionBar">
-        <item name="colorPrimary">#283593</item>
-        <item name="colorPrimaryDark">#1a237e</item>
-        <item name="colorAccent">#536DFE</item>
+        <item name="colorPrimary">#1D4ED8</item>
+        <item name="colorPrimaryDark">#0F172A</item>
+        <item name="colorAccent">#1D4ED8</item>
+        <item name="android:windowBackground">@color/surface_bg</item>
     </style>
 </resources>

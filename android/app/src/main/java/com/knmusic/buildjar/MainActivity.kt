@@ -182,12 +182,12 @@ class MainActivity : AppCompatActivity() {
                 mainHandler.post {
                     if (isDestroyed || isFinishing) return@post
                     if (ok) {
-                        connStatusText.text = "✅ Kết nối OK: $url"
+                        connStatusText.text = "Kết nối OK: $url"
                         connStatusText.setTextColor(COLOR_GREEN)
                         if (githubMsg != null) {
                             githubStatusText.text = githubMsg
                             githubStatusText.setTextColor(
-                                if (githubMsg.startsWith("☁ GitHub OK")) COLOR_GREEN else COLOR_RED
+                                if (githubMsg.startsWith("GitHub OK")) COLOR_GREEN else COLOR_RED
                             )
                             githubStatusText.visibility = View.VISIBLE
                         } else {
@@ -195,7 +195,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     } else {
                         connStatusText.text =
-                            "❌ Không kết nối được tới $url — hãy chắc chắn máy chủ " +
+                            "Không kết nối được tới $url — hãy chắc chắn máy chủ " +
                                 "cloud đang chạy và điện thoại truy cập được địa chỉ " +
                                 "này, rồi bấm Lưu để thử lại."
                         connStatusText.setTextColor(COLOR_RED)
@@ -247,16 +247,16 @@ class MainActivity : AppCompatActivity() {
             selectedUri = null
             selectedFileName = null
             buildBtn.isEnabled = false
-            fileInfoText.text = "❌ Chỉ chấp nhận file .zip (đã chọn: $name)"
+            fileInfoText.text = "Chỉ chấp nhận tệp .zip (đã chọn: $name)"
             fileInfoText.setTextColor(COLOR_RED)
-            Toast.makeText(this, "Chỉ chấp nhận file .zip", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Chỉ chấp nhận tệp .zip", Toast.LENGTH_LONG).show()
             return
         }
 
         selectedUri = uri
         selectedFileName = name
         selectedFileSize = size
-        fileInfoText.text = "📦 $name · ${formatBytes(size)}"
+        fileInfoText.text = "$name · ${formatBytes(size)}"
         fileInfoText.setTextColor(COLOR_DARK)
         buildBtn.isEnabled = true
         Toast.makeText(this, "Đã chọn: $name", Toast.LENGTH_SHORT).show()
@@ -385,13 +385,13 @@ class MainActivity : AppCompatActivity() {
         lastSnapshot = snap
 
         val (text, color) = when (snap.status) {
-            "queued" -> "⏳ ${snap.statusLabel} — sắp đến lượt build…" to COLOR_DARK
-            "extracting" -> "📦 Đang giải nén ZIP…" to COLOR_DARK
-            "detecting" -> "🔍 Đang nhận diện project (Maven/Gradle)…" to COLOR_DARK
-            "building" -> "🔨 Đang build bằng Java (Maven/Gradle)…" to COLOR_DARK
-            "verifying" -> "🔎 Đang kiểm tra file JAR…" to COLOR_DARK
-            "success" -> "🎉 Build thành công!" to COLOR_GREEN
-            "failed" -> "❌ Build thất bại" to COLOR_RED
+            "queued" -> "${snap.statusLabel} — sắp đến lượt biên dịch…" to COLOR_DARK
+            "extracting" -> "Đang giải nén tệp ZIP…" to COLOR_DARK
+            "detecting" -> "Đang nhận diện dự án (Maven / Gradle)…" to COLOR_DARK
+            "building" -> "Đang biên dịch bằng Java (Maven / Gradle)…" to COLOR_DARK
+            "verifying" -> "Đang kiểm tra tệp JAR…" to COLOR_DARK
+            "success" -> "Biên dịch thành công" to COLOR_GREEN
+            "failed" -> "Biên dịch thất bại" to COLOR_RED
             else -> snap.statusLabel to COLOR_DARK
         }
         statusText.text = text
@@ -764,7 +764,7 @@ class MainActivity : AppCompatActivity() {
     private fun showFailure(message: String) {
         progressBar.visibility = View.GONE
         stepsRow.visibility = View.GONE
-        statusText.text = "❌ Thất bại"
+        statusText.text = "Biên dịch thất bại"
         statusText.setTextColor(COLOR_RED)
         errorText.text = message
         errorText.visibility = View.VISIBLE
@@ -815,7 +815,7 @@ class MainActivity : AppCompatActivity() {
         selectedFileSize = savedInstanceState.getLong(KEY_STATE_SIZE, 0L)
         val name = selectedFileName
         if (!name.isNullOrEmpty() && name.lowercase().endsWith(".zip")) {
-            fileInfoText.text = "📦 $name · ${formatBytes(selectedFileSize)}"
+            fileInfoText.text = "$name · ${formatBytes(selectedFileSize)}"
             fileInfoText.setTextColor(COLOR_DARK)
             buildBtn.isEnabled = true
         }

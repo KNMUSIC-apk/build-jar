@@ -3,89 +3,158 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Build JAR từ ZIP &mdash; Minecraft Plugin</title>
+  <title>Build JAR — Trình biên dịch Plugin Minecraft</title>
+  <meta name="description" content="Biên dịch mã nguồn plugin Minecraft (Bukkit/Spigot/Paper) từ file ZIP sang JAR bằng JDK 21, Maven và Gradle." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+            <path d="m3.3 7 8.7 5 8.7-5" />
+            <path d="M12 22V12" />
+          </svg>
+        </span>
+        <span class="brand-name">Build JAR</span>
+        <span class="brand-tag">JDK 21 · Maven / Gradle</span>
+      </div>
+      <div class="topbar-meta">
+        <span class="status-pill" id="server-status">
+          <span class="status-indicator"></span>
+          <span>Hệ thống sẵn sàng</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
   <main class="container">
-    <header class="hero">
-      <h1>🔧 Build JAR từ ZIP</h1>
+    <div class="page-head">
+      <h1>Biên dịch Plugin Minecraft từ ZIP</h1>
       <p class="subtitle">
-        Tải lên file <code>.zip</code> chứa source code plugin Minecraft (Bukkit/Spigot/Paper)
-        do AI tạo &mdash; ứng dụng tự giải nén, nhận diện Maven/Gradle, compile bằng JDK thật và trả về JAR.
+        Tải lên tệp <code>.zip</code> chứa mã nguồn Bukkit, Spigot hoặc Paper. Hệ thống tự động giải nén,
+        nhận diện cấu hình Maven/Gradle, biên dịch bằng JDK 21 và xác thực tệp JAR đầu ra.
       </p>
-    </header>
+    </div>
 
-    <!-- Vùng upload -->
-    <section id="upload-section" class="card">
-      <div id="dropzone" class="dropzone" tabindex="0">
-        <div class="dropzone-inner">
-          <div class="icon">📦</div>
-          <p class="dz-title">Kéo &nbsp;thả file <strong>.zip</strong> vào đây</p>
-          <p class="dz-sub">hoặc nhấn để chọn file (chỉ chấp nhận .zip, tối đa <span id="max-size">100MB</span>)</p>
-          <input type="file" id="file-input" accept=".zip,application/zip" hidden />
-          <button id="browse-btn" class="btn btn-primary" type="button">Chọn file ZIP</button>
+    <div class="workspace">
+      <div class="workspace-main">
+        <!-- Vùng tải lên -->
+        <section id="upload-section" class="panel">
+          <div class="panel-head">
+            <h2>Tải lên mã nguồn</h2>
+            <span class="panel-meta">Định dạng .zip · Tối đa <span id="max-size">100 MB</span></span>
+          </div>
+          <div class="panel-body">
+            <div id="dropzone" class="dropzone" tabindex="0">
+              <div class="dropzone-inner">
+                <div class="dz-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                </div>
+                <p class="dz-title">Kéo thả tệp <strong>.zip</strong> vào đây</p>
+                <p class="dz-sub">Hỗ trợ dự án có <code>pom.xml</code>, <code>build.gradle</code> hoặc <code>build.gradle.kts</code></p>
+                <input type="file" id="file-input" accept=".zip,application/zip" hidden />
+                <button id="browse-btn" class="btn btn-primary" type="button">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                  </svg>
+                  <span>Chọn tệp từ máy</span>
+                </button>
+              </div>
+            </div>
+            <p id="upload-error" class="error-line" hidden></p>
+          </div>
+        </section>
+
+        <!-- Trạng thái & Kết quả build -->
+        <section id="result-section" class="panel" hidden>
+          <div class="panel-head">
+            <div class="file-meta">
+              <span id="file-name" class="file-name">—</span>
+              <span id="file-size" class="file-size">—</span>
+            </div>
+            <button id="new-build" class="btn btn-ghost btn-small" type="button" hidden>Build tệp mới</button>
+          </div>
+
+          <div class="panel-body">
+            <!-- Stepper -->
+            <ol id="stepper" class="stepper" aria-label="Tiến trình build">
+              <li data-step="queued"><span class="step-node">1</span><span class="label">Chờ</span></li>
+              <li data-step="extracting"><span class="step-node">2</span><span class="label">Giải nén</span></li>
+              <li data-step="detecting"><span class="step-node">3</span><span class="label">Nhận diện</span></li>
+              <li data-step="building"><span class="step-node">4</span><span class="label">Biên dịch</span></li>
+              <li data-step="verifying"><span class="step-node">5</span><span class="label">Kiểm tra JAR</span></li>
+              <li data-step="done"><span class="step-node">6</span><span class="label">Hoàn tất</span></li>
+            </ol>
+
+            <div id="status-banner" class="status-banner">Đang xử lý…</div>
+
+            <div id="error-box" class="error-box" hidden>
+              <div class="error-title">Chi tiết lỗi biên dịch</div>
+              <p id="error-detail"></p>
+            </div>
+
+            <!-- Terminal Log -->
+            <div class="log-wrap">
+              <div class="log-head">
+                <span class="log-title">Nhật ký biên dịch</span>
+                <span class="log-head-right">
+                  <span id="build-info" class="build-info"></span>
+                  <button id="copy-log" class="btn-inline" type="button">Sao chép</button>
+                </span>
+              </div>
+              <pre id="log" class="log"></pre>
+            </div>
+
+            <!-- Hành động -->
+            <div class="actions">
+              <a id="download-jar" class="btn btn-primary" hidden>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>Tải tệp JAR</span>
+              </a>
+              <a id="download-log" class="btn btn-ghost" hidden>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="16" y1="13" x2="8" y2="13" />
+                  <line x1="16" y1="17" x2="8" y2="17" />
+                </svg>
+                <span>Tải nhật ký (.log)</span>
+              </a>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Lịch sử build gần đây -->
+      <aside id="history-section" class="panel workspace-side">
+        <div class="panel-head">
+          <h2>Lịch sử gần đây</h2>
+          <button id="history-refresh" class="btn-inline" type="button" title="Làm mới danh sách">Làm mới</button>
         </div>
-      </div>
-      <p id="upload-error" class="error-line" hidden></p>
-    </section>
-
-    <!-- Trạng thái / kết quả -->
-    <section id="result-section" class="card" hidden>
-      <div class="file-meta">
-        <span id="file-name" class="file-name">—</span>
-        <span id="file-size" class="file-size">—</span>
-      </div>
-
-      <!-- Stepper -->
-      <ol id="stepper" class="stepper">
-        <li data-step="queued"><span class="dot"></span><span class="label">Chờ</span></li>
-        <li data-step="extracting"><span class="dot"></span><span class="label">Giải nén</span></li>
-        <li data-step="detecting"><span class="dot"></span><span class="label">Nhận diện</span></li>
-        <li data-step="building"><span class="dot"></span><span class="label">Build</span></li>
-        <li data-step="verifying"><span class="dot"></span><span class="label">Kiểm tra JAR</span></li>
-        <li data-step="done"><span class="dot"></span><span class="label">Hoàn tất</span></li>
-      </ol>
-
-      <div id="status-banner" class="status-banner">Đang xử lý…</div>
-
-      <div id="error-box" class="error-box" hidden>
-        <strong>❌ Build thất bại:</strong>
-        <p id="error-detail"></p>
-      </div>
-
-      <!-- Log -->
-      <div class="log-wrap">
-        <div class="log-head">
-          <span>Build log</span>
-          <span class="log-head-right">
-            <span id="build-info" class="build-info"></span>
-            <button id="copy-log" class="btn btn-ghost btn-small" type="button">📋 Sao chép log</button>
-          </span>
+        <div class="panel-body history-body">
+          <p id="history-empty" class="muted">Chưa có bản build nào được ghi nhận.</p>
+          <ol id="history-list" class="history-list"></ol>
         </div>
-        <pre id="log" class="log"></pre>
-      </div>
-
-      <!-- Hành động -->
-      <div class="actions">
-        <a id="download-jar" class="btn btn-primary" hidden>Tải file JAR ⬇</a>
-        <a id="download-log" class="btn btn-ghost" hidden>Tải log</a>
-        <button id="new-build" class="btn btn-ghost" hidden>Build file mới</button>
-      </div>
-    </section>
-
-    <!-- Lịch sử build gần đây -->
-    <section id="history-section" class="card">
-      <div class="history-head">
-        <h2>Lịch sử build gần đây</h2>
-        <button id="history-refresh" class="btn btn-ghost btn-small" type="button">↻ Làm mới</button>
-      </div>
-      <p id="history-empty" class="muted">Chưa có lần build nào.</p>
-      <ol id="history-list" class="history-list"></ol>
-    </section>
+      </aside>
+    </div>
 
     <footer class="foot">
-      <p>Chạy trên JDK 21 · Maven/Gradle thực sự · Không đổi tên ZIP thành JAR, không JAR rỗng.</p>
+      <span>Môi trường biên dịch: OpenJDK 21 · Apache Maven · Gradle</span>
+      <span>Xác thực cấu trúc JAR và plugin.yml tự động</span>
     </footer>
   </main>
 

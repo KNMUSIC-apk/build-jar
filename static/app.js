@@ -3,13 +3,13 @@
 
 const STEP_ORDER = ["queued", "extracting", "detecting", "building", "verifying", "done"];
 const STATUS_LABELS = {
-  queued: "Đang chờ — sắp đến lượt build…",
-  extracting: "Đang tải lên & giải nén file ZIP…",
-  detecting: "Đang nhận diện project (Maven / Gradle)…",
-  building: "Đang build bằng Java (Maven/Gradle)…",
-  verifying: "Đang kiểm tra file JAR kết quả…",
-  success: "✅ Build thành công!",
-  failed: "❌ Build thất bại. Xem thông báo và log bên dưới.",
+  queued: "Đang chờ — sắp đến lượt biên dịch…",
+  extracting: "Đang tải lên và giải nén tệp ZIP…",
+  detecting: "Đang nhận diện dự án (Maven / Gradle)…",
+  building: "Đang biên dịch bằng Java (Maven / Gradle)…",
+  verifying: "Đang kiểm tra tệp JAR kết quả…",
+  success: "Biên dịch thành công",
+  failed: "Biên dịch thất bại. Xem thông báo và nhật ký bên dưới.",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -150,6 +150,9 @@ async function loadHistory() {
       li.className = "history-item";
       li.title = "Nhấn để xem chi tiết lần build này";
 
+      const top = document.createElement("div");
+      top.className = "history-top";
+
       const name = document.createElement("span");
       name.className = "h-name";
       name.textContent = job.original_filename || job.id;
@@ -157,6 +160,7 @@ async function loadHistory() {
       const chip = document.createElement("span");
       chip.className = statusChipClass(job.status);
       chip.textContent = job.status_label || job.status;
+      top.append(name, chip);
 
       const meta = document.createElement("span");
       meta.className = "h-meta";
@@ -172,20 +176,20 @@ async function loadHistory() {
       if (job.status === "success") {
         const a = document.createElement("a");
         a.href = `/api/jobs/${job.id}/jar`;
-        a.textContent = "Tải JAR ⬇";
+        a.textContent = "Tải JAR";
         a.addEventListener("click", (e) => e.stopPropagation());
         actions.appendChild(a);
       }
       if (job.status === "success" || job.status === "failed") {
         const a = document.createElement("a");
         a.href = `/api/jobs/${job.id}/log`;
-        a.textContent = "Xem log";
-        a.style.marginLeft = "10px";
+        a.textContent = "Xem nhật ký";
         a.addEventListener("click", (e) => e.stopPropagation());
         actions.appendChild(a);
       }
 
-      li.append(name, chip, meta, actions);
+      li.append(top, meta);
+      if (actions.childElementCount > 0) li.append(actions);
       li.addEventListener("click", () => viewJob(job.id));
       els.historyList.appendChild(li);
     }
@@ -365,7 +369,7 @@ if (els.copyLog) {
     try {
       await navigator.clipboard.writeText(text);
       const old = els.copyLog.textContent;
-      els.copyLog.textContent = "✓ Đã chép";
+      els.copyLog.textContent = "Đã chép";
       setTimeout(() => (els.copyLog.textContent = old), 1500);
     } catch (_) {}
   });
@@ -376,13 +380,26 @@ if (els.historyRefresh) {
 
 /* --- Khởi tạo: hiển thị giới hạn upload + khôi phục job sau refresh --- */
 (async function init() {
+  const statusEl = $("server-status");
   try {
     const res = await fetch("/api/health");
     if (res.ok) {
       const h = await res.json();
       if (h.max_upload_bytes) els.maxSize.textContent = formatBytes(h.max_upload_bytes);
+    } else if (statusEl) {
+      const dot = statusEl.querySelector(".status-indicator");
+      const text = statusEl.querySelector("span:last-child");
+      if (dot) dot.style.background = "#d97706";
+      if (text) text.textContent = "Máy chủ chưa phản hồi";
     }
-  } catch (_) {}
+  } catch (_) {
+    if (statusEl) {
+      const dot = statusEl.querySelector(".status-indicator");
+      const text = statusEl.querySelector("span:last-child");
+      if (dot) dot.style.background = "#dc2626";
+      if (text) text.textContent = "Mất kết nối máy chủ";
+    }
+  }
 
   const savedId = localStorage.getItem(JOB_KEY);
   if (savedId) {
