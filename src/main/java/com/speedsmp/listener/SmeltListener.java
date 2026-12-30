@@ -8,7 +8,7 @@ import java.util.function.Supplier;
 import org.bukkit.block.Block;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.FurnaceStartSmeltEvent;
+import org.bukkit.event.inventory.FurnaceStartSmeltEvent;
 
 /** Nung nhanh: đặt thời gian nấu một vật phẩm bằng 20 tick. Nhiên liệu vẫn cháy theo vanilla. */
 public final class SmeltListener implements Listener {

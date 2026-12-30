@@ -31,6 +31,14 @@ public final class Database implements AutoCloseable {
         if (!folder.isDirectory() && !folder.mkdirs()) {
             throw new SQLException("Cannot create " + folder);
         }
+        try {
+            // Driver SQLite đã được shade kèm trong JAR; gọi Class.forName để chắc chắn
+            // nó được đăng ký với DriverManager ngay cả khi classloader của plugin
+            // chưa nhìn thấy nó qua ServiceLoader.
+            Class.forName("org.sqlite.JDBC");
+        } catch (ClassNotFoundException ignored) {
+            // Thiếu driver: getConnection bên dưới sẽ ném SQLException rõ ràng.
+        }
         connection = DriverManager.getConnection("jdbc:sqlite:" + file.getAbsolutePath());
         try (Statement statement = connection.createStatement()) {
             for (String sql : schema) {
