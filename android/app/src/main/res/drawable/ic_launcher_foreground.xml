@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hộp JAR đơn giản: nắp hộp + thân hộp -->
+<!-- Biểu tượng code </> trên nền tối -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,26 h40 v8 h-40 z M38,40 h32 v44 a6,6 0 0,1 -6,6 h-20 a6,6 0 0,1 -6,-6 z" />
+        android:fillColor="#00000000"
+        android:pathData="M45,40 L33,54 L45,68 M63,40 L75,54 L63,68 M60,36 L48,72"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6" />
 </vector>

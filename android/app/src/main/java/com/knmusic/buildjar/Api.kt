@@ -221,9 +221,9 @@ object BuildJarApi {
             val tokenSet = obj.optBoolean("github_token_set", false)
             val repo = obj.optString("github_repo", "")
             when {
-                ok -> "☁ GitHub OK${if (repo.isNotEmpty()) " — repo $repo" else ""}${if (msg.isNotEmpty()) ": $msg" else ""}"
-                !tokenSet -> "☁ Máy chủ chưa cấu hình GITHUB_TOKEN — tính năng build cloud sẽ không chạy được."
-                else -> "☁ Kiểm tra GitHub có vấn đề${if (msg.isNotEmpty()) ": $msg" else ""} — hãy xem lại token/biến GITHUB_REPO trên máy chủ."
+                ok -> "GitHub OK${if (repo.isNotEmpty()) " — repo $repo" else ""}${if (msg.isNotEmpty()) ": $msg" else ""}"
+                !tokenSet -> "Máy chủ chưa cấu hình GITHUB_TOKEN — tính năng build cloud sẽ không chạy được."
+                else -> "Kiểm tra GitHub có vấn đề${if (msg.isNotEmpty()) ": $msg" else ""} — hãy xem lại token/biến GITHUB_REPO trên máy chủ."
             }
         } catch (e: Exception) {
             null

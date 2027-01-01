@@ -182,12 +182,12 @@ class MainActivity : AppCompatActivity() {
                 mainHandler.post {
                     if (isDestroyed || isFinishing) return@post
                     if (ok) {
-                        connStatusText.text = "✅ Kết nối OK: $url"
+                        connStatusText.text = "Kết nối OK: $url"
                         connStatusText.setTextColor(COLOR_GREEN)
                         if (githubMsg != null) {
                             githubStatusText.text = githubMsg
                             githubStatusText.setTextColor(
-                                if (githubMsg.startsWith("☁ GitHub OK")) COLOR_GREEN else COLOR_RED
+                                if (githubMsg.startsWith("GitHub OK")) COLOR_GREEN else COLOR_RED
                             )
                             githubStatusText.visibility = View.VISIBLE
                         } else {
@@ -195,7 +195,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     } else {
                         connStatusText.text =
-                            "❌ Không kết nối được tới $url — hãy chắc chắn máy chủ " +
+                            "Không kết nối được tới $url — hãy chắc chắn máy chủ " +
                                 "cloud đang chạy và điện thoại truy cập được địa chỉ " +
                                 "này, rồi bấm Lưu để thử lại."
                         connStatusText.setTextColor(COLOR_RED)
@@ -247,16 +247,16 @@ class MainActivity : AppCompatActivity() {
             selectedUri = null
             selectedFileName = null
             buildBtn.isEnabled = false
-            fileInfoText.text = "❌ Chỉ chấp nhận file .zip (đã chọn: $name)"
+            fileInfoText.text = "Chỉ chấp nhận tệp .zip (đã chọn: $name)"
             fileInfoText.setTextColor(COLOR_RED)
-            Toast.makeText(this, "Chỉ chấp nhận file .zip", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Chỉ chấp nhận tệp .zip", Toast.LENGTH_LONG).show()
             return
         }
 
         selectedUri = uri
         selectedFileName = name
         selectedFileSize = size
-        fileInfoText.text = "📦 $name · ${formatBytes(size)}"
+        fileInfoText.text = "$name · ${formatBytes(size)}"
         fileInfoText.setTextColor(COLOR_DARK)
         buildBtn.isEnabled = true
         Toast.makeText(this, "Đã chọn: $name", Toast.LENGTH_SHORT).show()
@@ -280,7 +280,7 @@ class MainActivity : AppCompatActivity() {
         resetBtn.visibility = View.GONE
         stepsRow.visibility = View.VISIBLE
         updateStepper("queued")
-        statusText.text = "⬆ Đang tải file lên máy chủ…"
+        statusText.text = "Đang tải tệp lên máy chủ…"
         statusText.setTextColor(COLOR_DARK)
         logText.text = "Đang upload $name (${formatBytes(selectedFileSize)})…"
         lastProgressUiAt = 0L
@@ -300,8 +300,8 @@ class MainActivity : AppCompatActivity() {
                             if (isDestroyed || isFinishing) return@post
                             val pct = if (total > 0) (sent * 100 / total) else -1
                             statusText.text =
-                                if (pct >= 0) "⬆ Đang tải lên máy chủ… $pct% (${formatBytes(sent)}/${formatBytes(total)})"
-                                else "⬆ Đang tải lên máy chủ… (${formatBytes(sent)})"
+                                if (pct >= 0) "Đang tải lên máy chủ… $pct% (${formatBytes(sent)}/${formatBytes(total)})"
+                                else "Đang tải lên máy chủ… (${formatBytes(sent)})"
                         }
                     }
                     mainHandler.post {
@@ -368,7 +368,7 @@ class MainActivity : AppCompatActivity() {
                             showFailure(
                                 "Không kết nối được máy chủ để theo dõi tiến trình " +
                                     "(${e.message}). Kiểm tra địa chỉ máy chủ và mạng, " +
-                                    "rồi bấm \"Build file mới\" để thử lại."
+                                    "rồi bấm \"Biên dịch tệp mới\" để thử lại."
                             )
                         } else {
                             mainHandler.postDelayed(pollRunnable, POLL_RETRY_MS)
@@ -385,13 +385,13 @@ class MainActivity : AppCompatActivity() {
         lastSnapshot = snap
 
         val (text, color) = when (snap.status) {
-            "queued" -> "⏳ ${snap.statusLabel} — sắp đến lượt build…" to COLOR_DARK
-            "extracting" -> "📦 Đang giải nén ZIP…" to COLOR_DARK
-            "detecting" -> "🔍 Đang nhận diện project (Maven/Gradle)…" to COLOR_DARK
-            "building" -> "🔨 Đang build bằng Java (Maven/Gradle)…" to COLOR_DARK
-            "verifying" -> "🔎 Đang kiểm tra file JAR…" to COLOR_DARK
-            "success" -> "🎉 Build thành công!" to COLOR_GREEN
-            "failed" -> "❌ Build thất bại" to COLOR_RED
+            "queued" -> "${snap.statusLabel} — sắp đến lượt biên dịch…" to COLOR_DARK
+            "extracting" -> "Đang giải nén tệp ZIP…" to COLOR_DARK
+            "detecting" -> "Đang nhận diện dự án (Maven / Gradle)…" to COLOR_DARK
+            "building" -> "Đang biên dịch bằng Java (Maven / Gradle)…" to COLOR_DARK
+            "verifying" -> "Đang kiểm tra tệp JAR…" to COLOR_DARK
+            "success" -> "Biên dịch thành công" to COLOR_GREEN
+            "failed" -> "Biên dịch thất bại" to COLOR_RED
             else -> snap.statusLabel to COLOR_DARK
         }
         statusText.text = text
@@ -483,8 +483,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun styleStepChip(chip: TextView, state: StepState) {
         val (bg, fg) = when (state) {
-            StepState.PENDING -> 0xFFE5E7EB.toInt() to 0xFF6B7280.toInt()
-            StepState.ACTIVE -> 0xFF6366F1.toInt() to 0xFFFFFFFF.toInt()
+            StepState.PENDING -> 0xFFE2E8F0.toInt() to 0xFF64748B.toInt()
+            StepState.ACTIVE -> 0xFF1D4ED8.toInt() to 0xFFFFFFFF.toInt()
             StepState.DONE -> 0xFFDCFCE7.toInt() to 0xFF15803D.toInt()
             StepState.FAILED -> 0xFFFEE2E2.toInt() to 0xFFB91C1C.toInt()
         }
@@ -517,7 +517,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun copyLog() {
         val text = logText.text?.toString().orEmpty()
-        if (text.isBlank() || text == "(chưa có log)") {
+        if (text.isBlank() || text == "(chưa có nhật ký)") {
             Toast.makeText(this, "Chưa có log để chép", Toast.LENGTH_SHORT).show()
             return
         }
@@ -562,8 +562,8 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(10).toFloat()
-                    setColor(0xFFF9FAFB.toInt())
-                    setStroke(dp(1), 0xFFE5E7EB.toInt())
+                    setColor(0xFFF8FAFC.toInt())
+                    setStroke(dp(1), 0xFFE2E8F0.toInt())
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -612,7 +612,7 @@ class MainActivity : AppCompatActivity() {
                 val (bg, fg) = when (job.status) {
                     "success" -> 0xFFDCFCE7.toInt() to 0xFF15803D.toInt()
                     "failed" -> 0xFFFEE2E2.toInt() to 0xFFB91C1C.toInt()
-                    else -> 0xFFE0E7FF.toInt() to 0xFF4338CA.toInt()
+                    else -> 0xFFDBEAFE.toInt() to 0xFF1D4ED8.toInt()
                 }
                 background = GradientDrawable().apply {
                     cornerRadius = dp(999).toFloat()
@@ -628,7 +628,7 @@ class MainActivity : AppCompatActivity() {
 
             if (job.status == "success" && !job.jarName.isNullOrEmpty()) {
                 val dl = TextView(this).apply {
-                    text = "⬇ JAR"
+                    text = "Tải JAR"
                     textSize = 13f
                     setTextColor(COLOR_PRIMARY)
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -737,7 +737,7 @@ class MainActivity : AppCompatActivity() {
         statusText.setTextColor(COLOR_DARK)
         jobInfoText.visibility = View.GONE
         errorText.visibility = View.GONE
-        logText.text = "(chưa có log)"
+        logText.text = "(chưa có nhật ký)"
         downloadJarBtn.visibility = View.GONE
         downloadLogBtn.visibility = View.GONE
         resetBtn.visibility = View.GONE
@@ -753,7 +753,7 @@ class MainActivity : AppCompatActivity() {
         statusText.setTextColor(COLOR_DARK)
         jobInfoText.visibility = View.GONE
         errorText.visibility = View.GONE
-        logText.text = "(chưa có log)"
+        logText.text = "(chưa có nhật ký)"
         downloadJarBtn.visibility = View.GONE
         downloadLogBtn.visibility = View.GONE
         resetBtn.visibility = View.GONE
@@ -764,7 +764,7 @@ class MainActivity : AppCompatActivity() {
     private fun showFailure(message: String) {
         progressBar.visibility = View.GONE
         stepsRow.visibility = View.GONE
-        statusText.text = "❌ Thất bại"
+        statusText.text = "Biên dịch thất bại"
         statusText.setTextColor(COLOR_RED)
         errorText.text = message
         errorText.visibility = View.VISIBLE
@@ -815,7 +815,7 @@ class MainActivity : AppCompatActivity() {
         selectedFileSize = savedInstanceState.getLong(KEY_STATE_SIZE, 0L)
         val name = selectedFileName
         if (!name.isNullOrEmpty() && name.lowercase().endsWith(".zip")) {
-            fileInfoText.text = "📦 $name · ${formatBytes(selectedFileSize)}"
+            fileInfoText.text = "$name · ${formatBytes(selectedFileSize)}"
             fileInfoText.setTextColor(COLOR_DARK)
             buildBtn.isEnabled = true
         }
@@ -882,10 +882,10 @@ class MainActivity : AppCompatActivity() {
         private const val POLL_RETRY_MS = 3000L
         private const val MAX_POLL_FAILURES = 5
 
-        private val COLOR_DARK = android.graphics.Color.parseColor("#111827")
-        private val COLOR_GRAY = android.graphics.Color.parseColor("#6B7280")
+        private val COLOR_DARK = android.graphics.Color.parseColor("#0F172A")
+        private val COLOR_GRAY = android.graphics.Color.parseColor("#64748B")
         private val COLOR_GREEN = android.graphics.Color.parseColor("#15803D")
         private val COLOR_RED = android.graphics.Color.parseColor("#B91C1C")
-        private val COLOR_PRIMARY = android.graphics.Color.parseColor("#4F46E5")
+        private val COLOR_PRIMARY = android.graphics.Color.parseColor("#1D4ED8")
     }
 }
