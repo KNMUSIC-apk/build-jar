@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -13,6 +14,7 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -56,6 +58,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var downloadJarBtn: Button
     private lateinit var downloadLogBtn: Button
     private lateinit var resetBtn: Button
+    private lateinit var retryBtn: Button
 
     // Chip các bước tiến trình (tạo trong buildSteps()).
     private val stepChips = mutableListOf<TextView>()
@@ -73,8 +76,11 @@ class MainActivity : AppCompatActivity() {
     private var selectedFileSize: Long = 0L
     private var currentJobId: String? = null
     private var lastSnapshot: JobSnapshot? = null
+    private var lastSnapshotStatus: String? = null
     @Volatile
     private var polling: Boolean = false
+    @Volatile
+    private var uploading: Boolean = false
     @Volatile
     private var consecutivePollFailures: Int = 0
 
@@ -115,6 +121,7 @@ class MainActivity : AppCompatActivity() {
         downloadJarBtn = findViewById(R.id.download_jar_btn)
         downloadLogBtn = findViewById(R.id.download_log_btn)
         resetBtn = findViewById(R.id.reset_btn)
+        retryBtn = findViewById(R.id.retry_btn)
 
         serverInput.setText(serverUrl)
         serverInput.setSelection(serverInput.text.length)
@@ -127,12 +134,39 @@ class MainActivity : AppCompatActivity() {
         downloadJarBtn.setOnClickListener { downloadJar() }
         downloadLogBtn.setOnClickListener { downloadLog() }
         resetBtn.setOnClickListener { resetAll() }
+        retryBtn.setOnClickListener { startBuild() }
 
         buildSteps()
-        restoreSelectedFile(savedInstanceState)
-        checkConnection()
-        restoreLastJob()
-        loadHistory()
+        val incomingUri = extractIncomingUri(intent)
+        if (incomingUri != null) {
+            // Người dùng chia sẻ / mở tệp ZIP từ ứng dụng khác.
+            resetAll()
+            onFilePicked(incomingUri)
+            checkConnection()
+            loadHistory()
+        } else {
+            restoreSelectedFile(savedInstanceState)
+            checkConnection()
+            restoreLastJob()
+            loadHistory()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val uri = extractIncomingUri(intent) ?: return
+        if (polling || uploading) {
+            Toast.makeText(
+                this,
+                "Đang biên dịch — đợi xong rồi mở tệp ZIP mới.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        resetAll()
+        onFilePicked(uri)
+        scrollView.post { scrollView.scrollTo(0, 0) }
     }
 
     // ------------------------------------------------------------------
@@ -243,7 +277,15 @@ class MainActivity : AppCompatActivity() {
             // Không lấy được metadata — vẫn dùng uri, server sẽ kiểm tra lại.
         }
 
-        if (!name.lowercase().endsWith(".zip")) {
+        val lowerName = name.lowercase(Locale.US)
+        val mime = try {
+            contentResolver.getType(uri)?.lowercase(Locale.US)
+        } catch (e: Exception) {
+            null
+        }
+        val looksZip = lowerName.endsWith(".zip") ||
+            mime == "application/zip" || mime == "application/x-zip-compressed"
+        if (!looksZip) {
             selectedUri = null
             selectedFileName = null
             buildBtn.isEnabled = false
@@ -252,14 +294,57 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Chỉ chấp nhận tệp .zip", Toast.LENGTH_LONG).show()
             return
         }
+        // Một số trình quản lý tệp chia sẻ ZIP không kèm đuôi .zip — bổ sung để máy chủ chấp nhận.
+        if (!lowerName.endsWith(".zip")) name = "$name.zip"
 
+        persistReadPermission(uri)
         selectedUri = uri
         selectedFileName = name
         selectedFileSize = size
+        prefs.edit()
+            .putString(KEY_LAST_ZIP_URI, uri.toString())
+            .putString(KEY_LAST_ZIP_NAME, name)
+            .putLong(KEY_LAST_ZIP_SIZE, size)
+            .apply()
         fileInfoText.text = "$name · ${formatBytes(size)}"
         fileInfoText.setTextColor(COLOR_DARK)
         buildBtn.isEnabled = true
+        retryBtn.visibility = View.GONE
         Toast.makeText(this, "Đã chọn: $name", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun persistReadPermission(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: Exception) {
+            // Provider không hỗ trợ quyền lâu dài — vẫn dùng được trong phiên hiện tại.
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun streamUriFrom(intent: Intent): Uri? {
+        val direct = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        if (direct != null) return direct
+        val clip = intent.clipData
+        if (clip != null && clip.itemCount > 0) return clip.getItemAt(0).uri
+        return null
+    }
+
+    private fun extractIncomingUri(intent: Intent?): Uri? {
+        if (intent == null) return null
+        return when (intent.action) {
+            Intent.ACTION_SEND -> streamUriFrom(intent)
+            Intent.ACTION_VIEW -> intent.data
+            else -> null
+        }
+    }
+
+    private fun setKeepScreenOn(enabled: Boolean) {
+        if (enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     private fun startBuild() {
@@ -270,6 +355,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        uploading = true
+        lastSnapshotStatus = null
+        setKeepScreenOn(true)
         buildBtn.isEnabled = false
         pickFileBtn.isEnabled = false
         progressBar.visibility = View.VISIBLE
@@ -278,6 +366,7 @@ class MainActivity : AppCompatActivity() {
         downloadJarBtn.visibility = View.GONE
         downloadLogBtn.visibility = View.GONE
         resetBtn.visibility = View.GONE
+        retryBtn.visibility = View.GONE
         stepsRow.visibility = View.VISIBLE
         updateStepper("queued")
         statusText.text = "Đang tải tệp lên máy chủ…"
@@ -307,6 +396,7 @@ class MainActivity : AppCompatActivity() {
                     mainHandler.post {
                         if (isDestroyed || isFinishing) return@post
                         currentJobId = jobId
+                        uploading = false
                         prefs.edit().putString(KEY_LAST_JOB_ID, jobId).apply()
                         logText.text = "Đã tải lên. Máy chủ đang xử lý…"
                         Toast.makeText(this, "Đã gửi lên máy chủ, đang build…", Toast.LENGTH_SHORT)
@@ -332,12 +422,14 @@ class MainActivity : AppCompatActivity() {
     private fun startPolling() {
         if (polling) return
         polling = true
+        setKeepScreenOn(true)
         consecutivePollFailures = 0
         pollNow()
     }
 
     private fun stopPolling() {
         polling = false
+        setKeepScreenOn(false)
         mainHandler.removeCallbacks(pollRunnable)
     }
 
@@ -383,6 +475,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderSnapshot(snap: JobSnapshot) {
         lastSnapshot = snap
+        val previousStatus = lastSnapshotStatus
+        lastSnapshotStatus = snap.status
+        if ((snap.status == "success" || snap.status == "failed") &&
+            previousStatus != null && previousStatus != "success" && previousStatus != "failed"
+        ) {
+            val doneMsg = if (snap.status == "success") {
+                "Biên dịch thành công — tải tệp JAR ngay."
+            } else {
+                "Biên dịch thất bại — xem chi tiết bên dưới."
+            }
+            Toast.makeText(this, doneMsg, Toast.LENGTH_LONG).show()
+        }
 
         val (text, color) = when (snap.status) {
             "queued" -> "${snap.statusLabel} — sắp đến lượt biên dịch…" to COLOR_DARK
@@ -427,6 +531,7 @@ class MainActivity : AppCompatActivity() {
                 downloadJarBtn.visibility = View.VISIBLE
                 downloadLogBtn.visibility = View.VISIBLE
                 resetBtn.visibility = View.VISIBLE
+                retryBtn.visibility = View.GONE
                 loadHistory()
             }
             "failed" -> {
@@ -440,6 +545,7 @@ class MainActivity : AppCompatActivity() {
 
                 downloadLogBtn.visibility = View.VISIBLE
                 resetBtn.visibility = View.VISIBLE
+                retryBtn.visibility = if (selectedUri != null) View.VISIBLE else View.GONE
                 loadHistory()
             }
             else -> {
@@ -449,6 +555,7 @@ class MainActivity : AppCompatActivity() {
                 downloadJarBtn.visibility = View.GONE
                 downloadLogBtn.visibility = View.GONE
                 resetBtn.visibility = View.GONE
+                retryBtn.visibility = View.GONE
             }
         }
         buildBtn.isEnabled = false
@@ -657,6 +764,7 @@ class MainActivity : AppCompatActivity() {
         if (jobId == currentJobId && lastSnapshot != null) return
         stopPolling()
         currentJobId = jobId
+        lastSnapshotStatus = null
         prefs.edit().putString(KEY_LAST_JOB_ID, jobId).apply()
         progressBar.visibility = View.VISIBLE
         statusText.text = "Đang tải thông tin lần build…"
@@ -723,7 +831,13 @@ class MainActivity : AppCompatActivity() {
         stopPolling()
         currentJobId = null
         lastSnapshot = null
-        prefs.edit().remove(KEY_LAST_JOB_ID).apply()
+        lastSnapshotStatus = null
+        prefs.edit()
+            .remove(KEY_LAST_JOB_ID)
+            .remove(KEY_LAST_ZIP_URI)
+            .remove(KEY_LAST_ZIP_NAME)
+            .remove(KEY_LAST_ZIP_SIZE)
+            .apply()
         selectedUri = null
         selectedFileName = null
         selectedFileSize = 0L
@@ -741,12 +855,14 @@ class MainActivity : AppCompatActivity() {
         downloadJarBtn.visibility = View.GONE
         downloadLogBtn.visibility = View.GONE
         resetBtn.visibility = View.GONE
+        retryBtn.visibility = View.GONE
     }
 
     /** Reset vùng job (giữ file đã chọn & địa chỉ máy chủ) — dùng khi đổi máy chủ. */
     private fun resetJobUi() {
         stopPolling()
         lastSnapshot = null
+        lastSnapshotStatus = null
         progressBar.visibility = View.GONE
         stepsRow.visibility = View.GONE
         statusText.text = "Sẵn sàng — chọn file ZIP để bắt đầu."
@@ -757,11 +873,14 @@ class MainActivity : AppCompatActivity() {
         downloadJarBtn.visibility = View.GONE
         downloadLogBtn.visibility = View.GONE
         resetBtn.visibility = View.GONE
+        retryBtn.visibility = View.GONE
         pickFileBtn.isEnabled = true
         buildBtn.isEnabled = selectedUri != null
     }
 
     private fun showFailure(message: String) {
+        uploading = false
+        stopPolling()
         progressBar.visibility = View.GONE
         stepsRow.visibility = View.GONE
         statusText.text = "Biên dịch thất bại"
@@ -773,6 +892,7 @@ class MainActivity : AppCompatActivity() {
         buildBtn.isEnabled = selectedUri != null
         pickFileBtn.isEnabled = true
         resetBtn.visibility = View.VISIBLE
+        retryBtn.visibility = if (selectedUri != null) View.VISIBLE else View.GONE
     }
 
     // ------------------------------------------------------------------
@@ -782,6 +902,7 @@ class MainActivity : AppCompatActivity() {
     private fun restoreLastJob() {
         val jobId = prefs.getString(KEY_LAST_JOB_ID, null) ?: return
         currentJobId = jobId
+        lastSnapshotStatus = null
         try {
             io.execute {
                 try {
@@ -808,17 +929,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun restoreSelectedFile(savedInstanceState: Bundle?) {
-        if (savedInstanceState == null) return
-        val uriText = savedInstanceState.getString(KEY_STATE_URI) ?: return
-        selectedUri = Uri.parse(uriText)
-        selectedFileName = savedInstanceState.getString(KEY_STATE_NAME)
-        selectedFileSize = savedInstanceState.getLong(KEY_STATE_SIZE, 0L)
-        val name = selectedFileName
-        if (!name.isNullOrEmpty() && name.lowercase().endsWith(".zip")) {
-            fileInfoText.text = "$name · ${formatBytes(selectedFileSize)}"
-            fileInfoText.setTextColor(COLOR_DARK)
-            buildBtn.isEnabled = true
+        val uriText: String?
+        val name: String?
+        val size: Long
+        if (savedInstanceState != null) {
+            uriText = savedInstanceState.getString(KEY_STATE_URI) ?: return
+            name = savedInstanceState.getString(KEY_STATE_NAME)
+            size = savedInstanceState.getLong(KEY_STATE_SIZE, 0L)
+        } else {
+            // Khôi phục tệp ZIP đã chọn ở lần mở app trước (nhờ quyền đọc lâu dài).
+            uriText = prefs.getString(KEY_LAST_ZIP_URI, null) ?: return
+            name = prefs.getString(KEY_LAST_ZIP_NAME, null)
+            size = prefs.getLong(KEY_LAST_ZIP_SIZE, 0L)
         }
+        if (uriText.isEmpty() || name.isNullOrEmpty() || !name.lowercase(Locale.US).endsWith(".zip")) {
+            return
+        }
+        selectedUri = Uri.parse(uriText)
+        selectedFileName = name
+        selectedFileSize = size
+        fileInfoText.text = "$name · ${formatBytes(size)}"
+        fileInfoText.setTextColor(COLOR_DARK)
+        buildBtn.isEnabled = true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -868,6 +1000,9 @@ class MainActivity : AppCompatActivity() {
         private const val PREFS_NAME = "buildjar_settings"
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_LAST_JOB_ID = "last_job_id"
+        private const val KEY_LAST_ZIP_URI = "last_zip_uri"
+        private const val KEY_LAST_ZIP_NAME = "last_zip_name"
+        private const val KEY_LAST_ZIP_SIZE = "last_zip_size"
 
         private const val KEY_STATE_URI = "state_selected_uri"
         private const val KEY_STATE_NAME = "state_selected_name"
