@@ -36,12 +36,199 @@ const els = {
   historyList: $("history-list"),
   historyEmpty: $("history-empty"),
   historyRefresh: $("history-refresh"),
+  themeToggle: $("theme-toggle"),
+  themeToggleLabel: $("theme-toggle-label"),
+  statusText: $("status-text"),
+  elapsedTimer: $("elapsed-timer"),
+  logSearch: $("log-search"),
+  logMatchCount: $("log-match-count"),
+  logPrev: $("log-prev"),
+  logNext: $("log-next"),
 };
 
 let currentJobId = null;
 let eventSource = null;
-let renderedLogCount = 0;
+let rawLog = "";
+let logMatchIndex = 0;
+let elapsedTimerId = null;
+let jobStartedAt = null;
+let jobFinishedAt = null;
 const JOB_KEY = "build-jar-job-id";
+const THEME_KEY = "build-jar-theme";
+
+/* --- Giao diện sáng / tối --- */
+function currentTheme() {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function applyTheme(theme, persist) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = next;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", next === "dark" ? "#0b1120" : "#ffffff");
+  if (els.themeToggleLabel) els.themeToggleLabel.textContent = next === "dark" ? "Sáng" : "Tối";
+  if (els.themeToggle) {
+    const label = next === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối";
+    els.themeToggle.setAttribute("aria-label", label);
+    els.themeToggle.setAttribute("title", label);
+    els.themeToggle.setAttribute("aria-pressed", next === "dark" ? "true" : "false");
+  }
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+  }
+}
+
+if (els.themeToggle) {
+  els.themeToggle.addEventListener("click", () => {
+    applyTheme(currentTheme() === "dark" ? "light" : "dark", true);
+  });
+}
+applyTheme(currentTheme(), false);
+if (window.matchMedia) {
+  const themeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+  const onSystemThemeChange = (e) => {
+    try {
+      if (!localStorage.getItem(THEME_KEY)) applyTheme(e.matches ? "dark" : "light", false);
+    } catch (_) {}
+  };
+  if (themeMedia.addEventListener) themeMedia.addEventListener("change", onSystemThemeChange);
+}
+
+/* --- Bộ đếm thời gian build --- */
+function formatElapsed(sec) {
+  const total = Math.max(0, Math.floor(sec));
+  if (total < 60) return total + "s";
+  return Math.floor(total / 60) + "m " + String(total % 60).padStart(2, "0") + "s";
+}
+
+function stopElapsedTimer() {
+  if (elapsedTimerId) {
+    clearInterval(elapsedTimerId);
+    elapsedTimerId = null;
+  }
+  if (els.elapsedTimer) els.elapsedTimer.hidden = true;
+}
+
+function updateElapsedTimer() {
+  if (!els.elapsedTimer || jobStartedAt == null) return;
+  const end = jobFinishedAt != null ? jobFinishedAt : Date.now() / 1000;
+  els.elapsedTimer.textContent = "Đã chạy " + formatElapsed(end - jobStartedAt);
+  els.elapsedTimer.hidden = false;
+}
+
+function startElapsedTimer() {
+  if (jobStartedAt == null) jobStartedAt = Date.now() / 1000;
+  jobFinishedAt = null;
+  updateElapsedTimer();
+  if (!elapsedTimerId) elapsedTimerId = setInterval(updateElapsedTimer, 1000);
+}
+
+function syncElapsedTimer(job) {
+  if (typeof job.created_at === "number") jobStartedAt = job.created_at;
+  if (jobStartedAt == null) jobStartedAt = Date.now() / 1000;
+  const finished = job.status === "success" || job.status === "failed";
+  if (finished) {
+    jobFinishedAt = typeof job.finished_at === "number" ? job.finished_at : Date.now() / 1000;
+    if (elapsedTimerId) {
+      clearInterval(elapsedTimerId);
+      elapsedTimerId = null;
+    }
+    if (els.elapsedTimer) {
+      els.elapsedTimer.textContent = "Tổng " + formatElapsed(jobFinishedAt - jobStartedAt);
+      els.elapsedTimer.hidden = false;
+    }
+    return;
+  }
+  jobFinishedAt = null;
+  updateElapsedTimer();
+  if (!elapsedTimerId) elapsedTimerId = setInterval(updateElapsedTimer, 1000);
+}
+
+/* --- Tìm kiếm & đánh dấu trong nhật ký --- */
+function escapeHtml(value) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function updateMatchControls(count) {
+  if (els.logMatchCount) {
+    els.logMatchCount.textContent = count > 0 ? (logMatchIndex + 1) + "/" + count : "0/0";
+  }
+  const disabled = count === 0;
+  if (els.logPrev) els.logPrev.disabled = disabled;
+  if (els.logNext) els.logNext.disabled = disabled;
+}
+
+function scrollToCurrentMatch() {
+  const marks = els.log.querySelectorAll("mark.log-hit");
+  marks.forEach((mark) => mark.classList.remove("current"));
+  const mark = marks[logMatchIndex];
+  if (!mark) return;
+  mark.classList.add("current");
+  mark.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function renderLog(scrollEnd) {
+  if (!els.log) return;
+  const query = els.logSearch ? els.logSearch.value.trim() : "";
+  if (!query) {
+    els.log.textContent = rawLog;
+    updateMatchControls(0);
+    if (scrollEnd) els.log.scrollTop = els.log.scrollHeight;
+    return;
+  }
+  const re = new RegExp(escapeRegExp(query), "gi");
+  let html = "";
+  let last = 0;
+  let count = 0;
+  let match;
+  while ((match = re.exec(rawLog)) !== null) {
+    html += escapeHtml(rawLog.slice(last, match.index));
+    html += '<mark class="log-hit">' + escapeHtml(match[0]) + "</mark>";
+    last = match.index + match[0].length;
+    count += 1;
+    if (match[0].length === 0) re.lastIndex += 1;
+  }
+  html += escapeHtml(rawLog.slice(last));
+  els.log.innerHTML = html;
+  if (count === 0) logMatchIndex = 0;
+  else logMatchIndex = Math.max(0, Math.min(logMatchIndex, count - 1));
+  updateMatchControls(count);
+  if (count > 0) scrollToCurrentMatch();
+  else if (scrollEnd) els.log.scrollTop = els.log.scrollHeight;
+}
+
+function setLogText(text) {
+  rawLog = text || "";
+  renderLog(true);
+}
+
+function appendLogLine(line) {
+  rawLog = rawLog ? rawLog + "\n" + line : line;
+  renderLog(true);
+}
+
+function clearLog() {
+  rawLog = "";
+  logMatchIndex = 0;
+  if (els.logSearch) els.logSearch.value = "";
+  renderLog(true);
+}
+
+function stepLogMatch(delta) {
+  const marks = els.log.querySelectorAll("mark.log-hit");
+  if (!marks.length) return;
+  logMatchIndex = (logMatchIndex + delta + marks.length) % marks.length;
+  updateMatchControls(marks.length);
+  scrollToCurrentMatch();
+}
 
 function formatBytes(bytes) {
   if (!bytes && bytes !== 0) return "—";
@@ -80,16 +267,10 @@ function setStepper(status) {
 }
 
 function setBanner(status, message) {
-  els.banner.textContent = message || STATUS_LABELS[status] || status;
+  if (els.statusText) els.statusText.textContent = message || STATUS_LABELS[status] || status;
+  else els.banner.textContent = message || STATUS_LABELS[status] || status;
   els.banner.classList.toggle("ok", status === "success");
   els.banner.classList.toggle("err", status === "failed");
-}
-
-function appendLogLine(line) {
-  const text = els.log.textContent;
-  els.log.textContent = text ? text + "\n" + line : line;
-  renderedLogCount += 1;
-  els.log.scrollTop = els.log.scrollHeight;
 }
 
 function renderSnapshot(job) {
@@ -97,12 +278,11 @@ function renderSnapshot(job) {
   els.fileSize.textContent = formatBytes(job.file_size);
 
   const lines = job.log_lines || [];
-  els.log.textContent = lines.join("\n");
-  renderedLogCount = lines.length;
-  els.log.scrollTop = els.log.scrollHeight;
+  setLogText(lines.join("\n"));
 
   setStepper(job.status);
   setBanner(job.status, STATUS_LABELS[job.status]);
+  syncElapsedTimer(job);
 
   const infoParts = [];
   if (job.build_type) infoParts.push(job.build_type);
@@ -285,10 +465,11 @@ async function uploadFile(file) {
   els.fileSize.textContent = formatBytes(file.size);
   els.uploadSection.hidden = true;
   els.resultSection.hidden = false;
-  els.log.textContent = "";
-  renderedLogCount = 0;
+  clearLog();
   setStepper("queued");
   setBanner("extracting", "Đang tải file lên máy chủ…");
+  jobStartedAt = Date.now() / 1000;
+  startElapsedTimer();
 
   const form = new FormData();
   form.append("file", file);
@@ -305,6 +486,9 @@ async function uploadFile(file) {
     appendLogLine(`Đã tải lên "${file.name}" (${formatBytes(file.size)}). Đang chờ build…`);
     connectStream(data.id);
   } catch (err) {
+    stopElapsedTimer();
+    jobStartedAt = null;
+    jobFinishedAt = null;
     els.uploadSection.hidden = false;
     els.resultSection.hidden = true;
     els.uploadError.textContent = err.message || "Không tải được file lên máy chủ.";
@@ -351,9 +535,12 @@ els.newBuild.addEventListener("click", () => {
   closeStream();
   currentJobId = null;
   localStorage.removeItem(JOB_KEY);
+  stopElapsedTimer();
+  jobStartedAt = null;
+  jobFinishedAt = null;
   els.resultSection.hidden = true;
   els.uploadSection.hidden = false;
-  els.log.textContent = "";
+  clearLog();
   els.errorBox.hidden = true;
   els.downloadJar.hidden = true;
   els.downloadLog.hidden = true;
@@ -362,9 +549,28 @@ els.newBuild.addEventListener("click", () => {
 });
 
 /* --- Sao chép log / làm mới lịch sử --- */
+if (els.logSearch) {
+  els.logSearch.addEventListener("input", () => {
+    logMatchIndex = 0;
+    renderLog(true);
+  });
+  els.logSearch.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      stepLogMatch(e.shiftKey ? -1 : 1);
+    } else if (e.key === "Escape") {
+      els.logSearch.value = "";
+      logMatchIndex = 0;
+      renderLog(true);
+    }
+  });
+}
+if (els.logPrev) els.logPrev.addEventListener("click", () => stepLogMatch(-1));
+if (els.logNext) els.logNext.addEventListener("click", () => stepLogMatch(1));
+
 if (els.copyLog) {
   els.copyLog.addEventListener("click", async () => {
-    const text = els.log.textContent || "";
+    const text = rawLog;
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
@@ -416,6 +622,9 @@ if (els.historyRefresh) {
       }
     } catch (_) {
       localStorage.removeItem(JOB_KEY);
+      stopElapsedTimer();
+      jobStartedAt = null;
+      jobFinishedAt = null;
       els.resultSection.hidden = true;
       els.uploadSection.hidden = false;
     }

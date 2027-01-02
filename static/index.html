@@ -6,6 +6,17 @@
   <meta name="theme-color" content="#ffffff" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <title>Build JAR — Trình biên dịch Plugin Minecraft</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("build-jar-theme");
+        var theme = saved === "dark" || saved === "light"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.dataset.theme = theme;
+      } catch (_) {}
+    })();
+  </script>
   <meta name="description" content="Biên dịch mã nguồn plugin Minecraft (Bukkit/Spigot/Paper) từ file ZIP sang JAR bằng JDK 21, Maven và Gradle." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -27,6 +38,11 @@
         <span class="brand-tag">JDK 21 · Maven / Gradle</span>
       </div>
       <div class="topbar-meta">
+        <button id="theme-toggle" class="btn-inline theme-toggle" type="button" aria-label="Chuyển giao diện sáng/tối" title="Chuyển giao diện sáng/tối" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>
+          <span id="theme-toggle-label">Tối</span>
+        </button>
         <span class="status-pill" id="server-status">
           <span class="status-indicator"></span>
           <span>Hệ thống sẵn sàng</span>
@@ -103,7 +119,10 @@
               <li data-step="done"><span class="step-node">6</span><span class="label">Hoàn tất</span></li>
             </ol>
 
-            <div id="status-banner" class="status-banner">Đang xử lý…</div>
+            <div id="status-banner" class="status-banner">
+              <span id="status-text">Đang xử lý…</span>
+              <span id="elapsed-timer" class="elapsed-timer" hidden></span>
+            </div>
 
             <div id="error-box" class="error-box" hidden>
               <div class="error-title">Chi tiết lỗi biên dịch</div>
@@ -114,10 +133,16 @@
             <div class="log-wrap">
               <div class="log-head">
                 <span class="log-title">Nhật ký biên dịch</span>
-                <span class="log-head-right">
+                <div class="log-head-right">
                   <span id="build-info" class="build-info"></span>
+                  <div class="log-search" role="search">
+                    <input id="log-search" type="search" placeholder="Tìm trong nhật ký…" aria-label="Tìm trong nhật ký" autocomplete="off" spellcheck="false" />
+                    <span id="log-match-count" class="log-match-count" aria-live="polite">0/0</span>
+                    <button id="log-prev" class="btn-inline log-nav" type="button" title="Kết quả trước" aria-label="Kết quả trước" disabled>↑</button>
+                    <button id="log-next" class="btn-inline log-nav" type="button" title="Kết quả sau" aria-label="Kết quả sau" disabled>↓</button>
+                  </div>
                   <button id="copy-log" class="btn-inline" type="button">Sao chép</button>
-                </span>
+                </div>
               </div>
               <pre id="log" class="log"></pre>
             </div>

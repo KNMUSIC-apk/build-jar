@@ -30,6 +30,59 @@
   --radius-sm: 6px;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+
+  --grid-dot: rgba(15, 23, 42, 0.06);
+  --topbar-bg: rgba(255, 255, 255, 0.94);
+  --brand-mark-bg: #0f172a;
+  --brand-mark-fg: #ffffff;
+  --code-bg: #eef2f6;
+  --code-text: #1e293b;
+  --code-border: #e2e8f0;
+  --dropzone-hover: #f8faff;
+  --border-hover: #94a3b8;
+  --accent-border: #bfdbfe;
+  --err-text-soft: #7f1d1d;
+  --mark-bg: #fde68a;
+  --mark-text: #0f172a;
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-subtle: #0f172a;
+  --border: #1f2937;
+  --border-strong: #334155;
+  --text: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --muted: #94a3b8;
+
+  --accent: #60a5fa;
+  --accent-hover: #3b82f6;
+  --accent-soft: #172554;
+
+  --ok: #4ade80;
+  --ok-bg: #052e16;
+  --ok-border: #166534;
+
+  --err: #f87171;
+  --err-bg: #2a1215;
+  --err-border: #7f1d1d;
+
+  --grid-dot: rgba(148, 163, 184, 0.12);
+  --topbar-bg: rgba(11, 17, 32, 0.92);
+  --brand-mark-bg: #e2e8f0;
+  --brand-mark-fg: #0f172a;
+  --code-bg: #172033;
+  --code-text: #cbd5e1;
+  --code-border: #1e293b;
+  --dropzone-hover: #111d35;
+  --border-hover: #475569;
+  --accent-border: #1e40af;
+  --err-text-soft: #fecaca;
+  --mark-bg: #facc15;
+  --mark-text: #0f172a;
+  color-scheme: dark;
 }
 
 * {
@@ -44,7 +97,7 @@ html, body {
 body {
   font-family: var(--font-sans);
   background-color: var(--bg);
-  background-image: radial-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
   background-size: 22px 22px;
   color: var(--text);
   min-height: 100vh;
@@ -55,16 +108,16 @@ body {
 code {
   font-family: var(--font-mono);
   font-size: 0.875em;
-  background: #eef2f6;
-  color: #1e293b;
+  background: var(--code-bg);
+  color: var(--code-text);
   padding: 1px 5px;
   border-radius: 4px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--code-border);
 }
 
 /* Top bar */
 .topbar {
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--topbar-bg);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
@@ -96,8 +149,8 @@ code {
   width: 32px;
   height: 32px;
   border-radius: var(--radius-sm);
-  background: var(--text);
-  color: #ffffff;
+  background: var(--brand-mark-bg);
+  color: var(--brand-mark-fg);
 }
 
 .brand-name {
@@ -114,6 +167,38 @@ code {
   border: 1px solid var(--border);
   padding: 2px 8px;
   border-radius: 4px;
+}
+
+.topbar-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  border-color: var(--border);
+}
+
+.theme-toggle:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.theme-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+html[data-theme="light"] .theme-toggle .icon-sun,
+html[data-theme="dark"] .theme-toggle .icon-moon {
+  display: none;
 }
 
 .status-pill {
@@ -242,7 +327,7 @@ code {
 .dropzone:hover,
 .dropzone:focus-visible {
   border-color: var(--accent);
-  background: #f8faff;
+  background: var(--dropzone-hover);
   outline: none;
 }
 
@@ -315,7 +400,7 @@ code {
 
 .btn-ghost:hover {
   background: var(--surface-subtle);
-  border-color: #94a3b8;
+  border-color: var(--border-hover);
 }
 
 .btn-small {
@@ -445,6 +530,10 @@ code {
 
 /* Status Banner */
 .status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   border-radius: var(--radius-sm);
   padding: 10px 14px;
   font-size: 13.5px;
@@ -470,6 +559,19 @@ code {
   color: var(--err);
 }
 
+.elapsed-timer {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.elapsed-timer[hidden] {
+  display: none;
+}
+
 .error-box {
   background: var(--err-bg);
   border: 1px solid var(--err-border);
@@ -489,7 +591,7 @@ code {
 .error-box p {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #7f1d1d;
+  color: var(--err-text-soft);
   font-family: var(--font-mono);
   word-break: break-word;
 }
@@ -511,9 +613,10 @@ code {
 
 .log-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 8px 12px;
   background: var(--term-head);
   border-bottom: 1px solid var(--term-border);
@@ -527,9 +630,56 @@ code {
 }
 
 .log-head-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.log-search {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
+}
+
+.log-search input {
+  width: 150px;
+  padding: 4px 8px;
+  border: 1px solid var(--term-border);
+  border-radius: 5px;
+  background: var(--term-bg);
+  color: var(--term-text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  outline: none;
+}
+
+.log-search input::placeholder {
+  color: var(--term-muted);
+}
+
+.log-search input:focus {
+  border-color: #58a6ff;
+}
+
+.log-match-count {
+  min-width: 34px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--term-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.log-head .log-nav {
+  padding: 3px 7px;
+  line-height: 1.2;
+}
+
+.log-head .log-nav:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .build-info {
@@ -562,6 +712,19 @@ code {
   word-break: break-word;
   color: var(--term-text);
   background: var(--term-bg);
+  position: relative;
+}
+
+.log mark.log-hit {
+  background: var(--mark-bg);
+  color: var(--mark-text);
+  padding: 0 1px;
+  border-radius: 2px;
+}
+
+.log mark.log-hit.current {
+  background: #fb923c;
+  box-shadow: 0 0 0 1px #fdba74;
 }
 
 .actions {
@@ -674,7 +837,7 @@ code {
 
 .chip.run {
   color: var(--accent);
-  border-color: #bfdbfe;
+  border-color: var(--accent-border);
   background: var(--accent-soft);
 }
 
@@ -714,6 +877,10 @@ code {
 
   .brand-tag {
     display: none;
+  }
+
+  .log-search input {
+    width: 120px;
   }
 
   .stepper {
